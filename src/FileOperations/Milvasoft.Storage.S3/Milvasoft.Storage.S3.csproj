@@ -2,8 +2,8 @@
 
 	<ItemGroup>
 		<FrameworkReference Include="Microsoft.AspNetCore.App" />
-		<PackageReference Include="AWSSDK.Extensions.NETCore.Setup" Version="4.0.101.3" />
-		<PackageReference Include="AWSSDK.S3" Version="4.0.103.2" />
+		<PackageReference Include="AWSSDK.Extensions.NETCore.Setup" Version="4.1.0.3" />
+		<PackageReference Include="AWSSDK.S3" Version="4.1.2" />
 		<PackageReference Include="Microsoft.IO.RecyclableMemoryStream" Version="3.0.1" />
 	</ItemGroup>
 
