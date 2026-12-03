@@ -251,13 +251,37 @@ public partial class LogInterceptor(IServiceProvider serviceProvider) : IMilvaIn
             if (arguments[i] is CancellationToken)
                 continue;
 
-            var maskAttribute = i < parameters.Length ? parameters[i].GetCustomAttribute<LogMaskedAttribute>() : null;
+            var parameter = i < parameters.Length ? parameters[i] : null;
 
-            values.Add(maskAttribute != null && arguments[i] != null ? maskAttribute.Mask : ToLoggableValue(arguments[i]));
+            values.Add(GetParameterMask(parameter) is string mask && arguments[i] != null ? mask : ToLoggableValue(arguments[i]));
         }
 
         return values;
     }
+
+    /// <summary>
+    /// Returns the mask for a logged parameter: its <see cref="LogMaskedAttribute"/> mask, or the default mask when the name looks sensitive. Null when the value may be logged.
+    /// </summary>
+    private static string GetParameterMask(ParameterInfo parameter)
+    {
+        if (parameter == null)
+            return null;
+
+        var maskAttribute = parameter.GetCustomAttribute<LogMaskedAttribute>();
+
+        if (maskAttribute != null)
+            return maskAttribute.Mask;
+
+        return IsSensitiveName(parameter.Name) ? LogMaskedAttribute.DefaultMask : null;
+    }
+
+    /// <summary>
+    /// Name based fallback: names that contain one of the sensitive fragments are masked even without <see cref="LogMaskedAttribute"/>.
+    /// </summary>
+    internal static bool IsSensitiveName(string name)
+        => !string.IsNullOrEmpty(name) && _sensitiveNameFragments.Any(fragment => name.Contains(fragment, StringComparison.OrdinalIgnoreCase));
+
+    private static readonly string[] _sensitiveNameFragments = ["password", "secret", "token", "otp", "apikey", "authorization"];
 
     /// <summary>
     /// Reads the argument values of a runner expression without evaluating arbitrary code (no method calls are executed twice).
@@ -275,9 +299,9 @@ public partial class LogInterceptor(IServiceProvider serviceProvider) : IMilvaIn
             if (value is CancellationToken)
                 continue;
 
-            var maskAttribute = i < parameters.Length ? parameters[i].GetCustomAttribute<LogMaskedAttribute>() : null;
+            var parameter = i < parameters.Length ? parameters[i] : null;
 
-            values.Add(maskAttribute != null && value != null ? maskAttribute.Mask : ToLoggableValue(value));
+            values.Add(GetParameterMask(parameter) is string mask && value != null ? mask : ToLoggableValue(value));
         }
 
         return values;
@@ -459,10 +483,11 @@ public partial class LogInterceptor(IServiceProvider serviceProvider) : IMilvaIn
                 _ => null
             };
 
-            if (maskAttribute == null)
-                continue;
+            // Name based fallback for sensitive-looking properties that have no explicit attribute.
+            var mask = maskAttribute?.Mask ?? (IsSensitiveName(property.Name) ? LogMaskedAttribute.DefaultMask : null);
 
-            var mask = maskAttribute.Mask;
+            if (mask == null)
+                continue;
 
             if (property.PropertyType == typeof(string))
             {
