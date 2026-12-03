@@ -146,12 +146,6 @@ public class AggregationCriteriaTests
         yield return new object[]
         {
             validQueryable,
-            new AggregationCriteria { AggregateBy = nameof(RestTestEntityFixture.Name), Type = AggregationType.Min},
-            new AggregationResult {   AggregatedBy = nameof(RestTestEntityFixture.Name) , Type = AggregationType.Min, Result =  "Elise" }
-        };
-        yield return new object[]
-        {
-            validQueryable,
             new AggregationCriteria { AggregateBy = nameof(RestTestEntityFixture.Number), Type = AggregationType.Min},
             new AggregationResult {   AggregatedBy = nameof(RestTestEntityFixture.Number) , Type = AggregationType.Min, Result = RestTestEnumFixture.Zero }
         };
@@ -392,12 +386,6 @@ public class AggregationCriteriaTests
             entities,
             new AggregationCriteria { AggregateBy = nameof(RestTestEntityFixture.Price), Type = AggregationType.Max},
             new AggregationResult {   AggregatedBy = nameof(RestTestEntityFixture.Price) , Type = AggregationType.Max, Result =   15.5M }
-        };
-        yield return new object[]
-        {
-            entities,
-            new AggregationCriteria { AggregateBy = nameof(RestTestEntityFixture.Name), Type = AggregationType.Min},
-            new AggregationResult {   AggregatedBy = nameof(RestTestEntityFixture.Name) , Type = AggregationType.Min, Result =  "Elise" }
         };
         yield return new object[]
         {

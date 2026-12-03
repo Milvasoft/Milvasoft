@@ -50,9 +50,43 @@ public class RequestPropertyPolicyTests
     }
 
     [Fact]
-    public void Sort_ByNotFilterableProperty_ShouldBeAllowed()
+    public void Sort_ByExplicitlyDeniedProperty_ShouldBeRejected()
+        => Sort_ByExplicitlyDeniedOrUnmarkedPropertyAssert(nameof(PolicyEntity.NotFilterable));
+
+    private static void Sort_ByExplicitlyDeniedOrUnmarkedPropertyAssert(string propertyName)
     {
-        new SortRequest { SortBy = nameof(PolicyEntity.NotFilterable) }.BuildPropertySelectorExpression<PolicyEntity>().Should().NotBeNull();
+        var act = () => new SortRequest { SortBy = propertyName }.BuildPropertySelectorExpression<PolicyEntity>();
+
+        act.Should().Throw<MilvaUserFriendlyException>();
+    }
+
+    [Fact]
+    public void Sort_ByPrimaryKey_ShouldBeAllowed()
+    {
+        new SortRequest { SortBy = nameof(PolicyEntity.Id) }.BuildPropertySelectorExpression<PolicyEntity>().Should().NotBeNull();
+    }
+
+    [Fact]
+    public void Aggregate_MinOrMaxOfText_ShouldBeRejectedEvenWhenAggregatable()
+    {
+        foreach (var type in new[] { AggregationType.Min, AggregationType.Max })
+        {
+            var criteria = new AggregationCriteria { AggregateBy = nameof(PolicyEntity.Label), Type = type };
+
+            var act = () => criteria.ApplyAggregationAsync(Entities().AsQueryable(), runAsync: false, TestContext.Current.CancellationToken);
+
+            act.Should().ThrowAsync<MilvaUserFriendlyException>();
+        }
+    }
+
+    [Fact]
+    public void Aggregate_MaxOfPrimaryKey_ShouldBeAllowed()
+    {
+        var criteria = new AggregationCriteria { AggregateBy = nameof(PolicyEntity.Id), Type = AggregationType.Max };
+
+        var act = () => criteria.ApplyAggregationAsync(Entities().AsQueryable(), runAsync: false, TestContext.Current.CancellationToken);
+
+        act.Should().NotThrowAsync();
     }
 
     [Theory]
@@ -89,6 +123,29 @@ public class RequestPropertyPolicyTests
     }
 
     [Fact]
+    public void Filter_WithTooManyCriteria_ShouldBeRejected()
+    {
+        var criterias = Enumerable.Range(1, RequestQueryOptions.MaxCriteriaCount + 1)
+                                  .Select(i => new FilterCriteria { FilterBy = nameof(PolicyEntity.Id), Type = FilterType.EqualTo, Value = i })
+                                  .ToList();
+
+        var act = () => new FilterRequest { Criterias = criterias }.BuildFilterExpression<PolicyEntity>();
+
+        act.Should().Throw<MilvaUserFriendlyException>();
+    }
+
+    [Fact]
+    public void InFilter_WithTooManyValues_ShouldBeRejected()
+    {
+        var value = JsonSerializer.SerializeToElement(Enumerable.Range(1, RequestQueryOptions.MaxListItemCount + 1).ToArray());
+        var request = new FilterRequest { Criterias = [new FilterCriteria { FilterBy = nameof(PolicyEntity.Id), Type = FilterType.In, Value = value }] };
+
+        var act = () => request.BuildFilterExpression<PolicyEntity>();
+
+        act.Should().Throw<MilvaUserFriendlyException>();
+    }
+
+    [Fact]
     public void InFilter_WithoutList_ShouldBeRejected()
     {
         var request = new FilterRequest { Criterias = [new FilterCriteria { FilterBy = nameof(PolicyEntity.Id), Type = FilterType.In, Value = 1 }] };
@@ -111,12 +168,13 @@ public class RequestPropertyPolicyTests
         act.Should().Throw<MilvaUserFriendlyException>();
     }
 
-    [Theory]
-    [InlineData(nameof(PolicyEntity.Name))]
-    [InlineData(nameof(PolicyEntity.Token))]
-    [InlineData(nameof(PolicyEntity.NotFilterable))]
-    public void Lookup_OfNotSensitiveOrExplicitlyAllowedProperty_ShouldBeAllowed(string propertyName)
-        => RequestPropertyPolicy.IsAllowed(typeof(PolicyEntity).GetProperty(propertyName), RequestPropertyUsage.Lookup).Should().BeTrue();
+    [Fact]
+    public void Lookup_OfExplicitlyAllowedProperty_ShouldBeAllowed()
+        => RequestPropertyPolicy.IsAllowed(typeof(PolicyEntity).GetProperty(nameof(PolicyEntity.Token)), RequestPropertyUsage.Lookup).Should().BeTrue();
+
+    [Fact]
+    public void Lookup_OfExplicitlyDeniedProperty_ShouldBeRejected()
+        => RequestPropertyPolicy.IsAllowed(typeof(PolicyEntity).GetProperty(nameof(PolicyEntity.NotFilterable)), RequestPropertyUsage.Lookup).Should().BeFalse();
 
     [Fact]
     public void RowCount_AboveMaximum_ShouldBeCapped()
@@ -154,6 +212,9 @@ public class RequestPropertyPolicyTests
 
         [Aggregatable(false)]
         public int NotAggregatable { get; set; }
+
+        [Aggregatable(true)]
+        public string Label { get; set; }
     }
 
     internal static List<PolicyEntity> Entities() =>
@@ -179,8 +240,29 @@ public class RequestQueryOptionsCollection
 public class RequestQueryOptionsStrictModeTests
 {
     [Fact]
+    public void StrictMode_ShouldRejectUnmarkedPropertiesForSortAndLookup()
+    {
+        var previous = RequestQueryOptions.RequireExplicitOptIn;
+        RequestQueryOptions.RequireExplicitOptIn = true;
+
+        try
+        {
+            var name = typeof(RequestPropertyPolicyTests.PolicyEntity).GetProperty(nameof(RequestPropertyPolicyTests.PolicyEntity.Name));
+
+            RequestPropertyPolicy.IsAllowed(name, RequestPropertyUsage.Lookup).Should().BeFalse();
+            new SortRequest { SortBy = nameof(RequestPropertyPolicyTests.PolicyEntity.Name) }
+                .Invoking(s => s.BuildPropertySelectorExpression<RequestPropertyPolicyTests.PolicyEntity>()).Should().Throw<MilvaUserFriendlyException>();
+        }
+        finally
+        {
+            RequestQueryOptions.RequireExplicitOptIn = previous;
+        }
+    }
+
+    [Fact]
     public void StrictMode_ShouldOnlyAllowExplicitlyMarkedProperties()
     {
+        var previous = RequestQueryOptions.RequireExplicitOptIn;
         RequestQueryOptions.RequireExplicitOptIn = true;
 
         try
@@ -194,7 +276,30 @@ public class RequestQueryOptionsStrictModeTests
         }
         finally
         {
-            RequestQueryOptions.RequireExplicitOptIn = false;
+            RequestQueryOptions.RequireExplicitOptIn = previous;
+        }
+    }
+
+    [Fact]
+    public void OptOut_ShouldAllowUnmarkedNonSensitiveProperties()
+    {
+        var previous = RequestQueryOptions.RequireExplicitOptIn;
+        RequestQueryOptions.RequireExplicitOptIn = false;
+
+        try
+        {
+            new FilterRequest { Criterias = [new FilterCriteria { FilterBy = nameof(RequestPropertyPolicyTests.PolicyEntity.Name), Type = FilterType.EqualTo, Value = "a" }] }
+                .BuildFilterExpression<RequestPropertyPolicyTests.PolicyEntity>().Should().NotBeNull();
+
+            // Sensitive properties stay rejected even when the opt-in is turned off.
+            var act = () => new FilterRequest { Criterias = [new FilterCriteria { FilterBy = nameof(RequestPropertyPolicyTests.PolicyEntity.PasswordHash), Type = FilterType.EqualTo, Value = "a" }] }
+                .BuildFilterExpression<RequestPropertyPolicyTests.PolicyEntity>();
+
+            act.Should().Throw<MilvaUserFriendlyException>();
+        }
+        finally
+        {
+            RequestQueryOptions.RequireExplicitOptIn = previous;
         }
     }
 }

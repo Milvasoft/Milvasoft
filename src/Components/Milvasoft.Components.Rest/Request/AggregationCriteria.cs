@@ -210,6 +210,15 @@ public class AggregationCriteria
     }
 
     /// <summary>
+    /// Whether <paramref name="type"/> is a number or a date/time type that <see cref="AggregationType.Min"/> and <see cref="AggregationType.Max"/> may be applied to.
+    /// </summary>
+    private static bool IsOrderableScalar(Type type) => type.IsEnum
+        || type == typeof(byte) || type == typeof(sbyte) || type == typeof(short) || type == typeof(ushort)
+        || type == typeof(int) || type == typeof(uint) || type == typeof(long) || type == typeof(ulong)
+        || type == typeof(float) || type == typeof(double) || type == typeof(decimal)
+        || type == typeof(DateTime) || type == typeof(DateTimeOffset) || type == typeof(DateOnly) || type == typeof(TimeOnly) || type == typeof(TimeSpan);
+
+    /// <summary>
     /// Initializes the fields and gets the property to aggregate by.
     /// </summary>
     /// <typeparam name="TEntity">The type of the entity in the query.</typeparam>
@@ -225,6 +234,10 @@ public class AggregationCriteria
 
         if (prop == null || !RequestPropertyPolicy.IsAllowed(prop, RequestPropertyUsage.Aggregate))
             throw RequestPropertyPolicy.NotAllowed(AggregateBy, RequestPropertyUsage.Aggregate);
+
+        // Min/Max return the stored value itself, so they are only allowed on ordered scalar types (numbers and dates), never on text.
+        if (Type is AggregationType.Min or AggregationType.Max && !IsOrderableScalar(Nullable.GetUnderlyingType(prop.PropertyType) ?? prop.PropertyType))
+            throw new MilvaUserFriendlyException($"Aggregation type '{Type}' is not supported for '{AggregateBy}'.", MilvaException.InvalidParameter);
 
         _propType = prop.PropertyType.IsNonNullableValueType() ? typeof(Nullable<>).MakeGenericType(prop.PropertyType) : prop.PropertyType;
 

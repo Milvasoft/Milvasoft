@@ -54,6 +54,9 @@ public class FilterRequest
 
         Criterias = [.. Criterias.Where(f => !string.IsNullOrWhiteSpace(f.FilterBy)).DistinctBy(f => new { f.FilterBy, f.Type, f.Value })];
 
+        if (RequestQueryOptions.MaxCriteriaCount > 0 && Criterias.Count > RequestQueryOptions.MaxCriteriaCount)
+            throw new MilvaUserFriendlyException($"A request can contain at most {RequestQueryOptions.MaxCriteriaCount} filter criteria.", MilvaException.InvalidParameter);
+
         var expression = new Filter<TEntity>();
 
         foreach (var filter in Criterias)
@@ -119,6 +122,9 @@ public class FilterRequest
     private static object GetListValue(FilterCriteria filter, Type propType)
     {
         var listType = typeof(List<>).MakeGenericType(propType);
+
+        if (RequestQueryOptions.MaxListItemCount > 0 && filter.Value is JsonElement { ValueKind: JsonValueKind.Array } countedElement && countedElement.GetArrayLength() > RequestQueryOptions.MaxListItemCount)
+            throw new MilvaUserFriendlyException($"A list filter can contain at most {RequestQueryOptions.MaxListItemCount} values.", MilvaException.InvalidParameter);
 
         switch (filter.Value)
         {
