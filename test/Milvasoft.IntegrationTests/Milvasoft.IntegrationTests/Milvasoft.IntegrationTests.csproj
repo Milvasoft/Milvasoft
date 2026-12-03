@@ -19,27 +19,27 @@
 		<PackageReference Include="Bogus" Version="35.6.5" />
 		<PackageReference Include="FluentAssertions" Version="[7.0.0]" />
 		<PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.0" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="11.0.0-rc.3.26522.148" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0-rc.3.26522.148" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite.Core" Version="11.0.0-rc.3.26522.148" />
-		<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer.Abstractions" Version="11.0.0-rc.3.26522.148" />
-		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0-rc.3" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="11.0.0" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite.Core" Version="11.0.0" />
+		<PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer.Abstractions" Version="11.0.0" />
+		<PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
 		<PackageReference Include="Respawn" Version="7.0.0" />
-		<PackageReference Include="SharpCompress" Version="0.50.4" />
-		<PackageReference Include="SSH.NET" Version="2026.0.0" />
+		<PackageReference Include="SharpCompress" Version="0.50.12" />
+		<PackageReference Include="SSH.NET" Version="2026.0.1" />
 		<PackageReference Include="System.Drawing.Common" Version="11.0.0" />
-		<PackageReference Include="Testcontainers.PostgreSql" Version="4.15.0" />
-		<PackageReference Include="WireMock.Net" Version="2.15.0" />
-		<PackageReference Include="coverlet.collector" Version="10.0.1">
+		<PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
+		<PackageReference Include="WireMock.Net" Version="2.35.0" />
+		<PackageReference Include="coverlet.collector" Version="10.1.1">
 		  <PrivateAssets>all</PrivateAssets>
 		  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.0" />
-		<PackageReference Include="xunit.runner.visualstudio" Version="4.0.0">
+		<PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+		<PackageReference Include="xunit.runner.visualstudio" Version="4.0.1">
 		  <PrivateAssets>all</PrivateAssets>
 		  <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
 		</PackageReference>
-		<PackageReference Include="xunit.v3" Version="4.0.1" />
+		<PackageReference Include="xunit.v3" Version="4.0.3" />
 	</ItemGroup>
 
 	<ItemGroup>
