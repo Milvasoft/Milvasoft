@@ -29,11 +29,18 @@ public enum TenantRejectionReason
 public class TenantResolutionOptions
 {
     /// <summary>
-    /// Claim type that holds the tenant identifier of an authenticated user. Null (default) disables the check.
-    /// When set, a request of an authenticated user is rejected with <see cref="TenantRejectionReason.ClaimMismatch"/>
+    /// Claim type that holds the tenant identifier of an authenticated user. Default is <c>tenant_id</c>.
+    /// A request of an authenticated user is rejected with <see cref="TenantRejectionReason.ClaimMismatch"/>
     /// unless the claim value equals the resolved tenant identifier (<c>ToString()</c>, ordinal). Anonymous requests are not affected.
+    /// Set to null or whitespace only if the tenant of a user is not checked on purpose: a client supplied tenant header then lets
+    /// any authenticated user reach any tenant.
     /// </summary>
-    public string TenantClaimType { get; set; }
+    public string TenantClaimType { get; set; } = DefaultTenantClaimType;
+
+    /// <summary>
+    /// Default claim type that holds the tenant identifier of an authenticated user.
+    /// </summary>
+    public const string DefaultTenantClaimType = "tenant_id";
 
     /// <summary>
     /// Requests for which a tenant is optional (for example health checks, static files or documentation).
