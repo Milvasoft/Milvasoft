@@ -16,7 +16,12 @@
 public sealed class LogMaskedAttribute : Attribute
 {
     /// <summary>
+    /// Placeholder used when no explicit mask is given, and for parameters and properties whose names look sensitive (password, secret, token, otp, apikey, authorization).
+    /// </summary>
+    public const string DefaultMask = "***";
+
+    /// <summary>
     /// The placeholder written to the log in place of the real value. Default is "***".
     /// </summary>
-    public string Mask { get; set; } = "***";
+    public string Mask { get; set; } = DefaultMask;
 }

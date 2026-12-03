@@ -57,6 +57,28 @@ public class JsonOperationsTests : IDisposable
     }
 
     [Fact]
+    public async Task GetContentAsync_WithPathOutsideBasePath_ShouldBeRejected()
+    {
+        var outsideFileName = "milva-json-outside-" + Guid.NewGuid().ToString("N") + ".json";
+        var outsidePath = Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(_basePath)), outsideFileName);
+
+        await File.WriteAllTextAsync(outsidePath, "{\"Id\":1,\"Name\":\"outside\"}", TestContext.Current.CancellationToken);
+
+        try
+        {
+            var operations = CreateOperations();
+
+            var act = () => operations.GetContentAsync<Poco>("../" + outsideFileName);
+
+            await act.Should().ThrowAsync<ArgumentException>();
+        }
+        finally
+        {
+            File.Delete(outsidePath);
+        }
+    }
+
+    [Fact]
     public async Task CryptedContent_WithTurkishCharacters_ShouldRoundTripInSyncAndAsyncMethods()
     {
         var operations = CreateOperations();

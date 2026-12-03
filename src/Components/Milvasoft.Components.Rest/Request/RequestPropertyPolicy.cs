@@ -43,10 +43,21 @@ public static class RequestQueryOptions
     public static int MaxRowCount { get; set; } = 1000;
 
     /// <summary>
-    /// When true, only properties explicitly marked with <see cref="FilterableAttribute"/> (filtering and sorting) or
-    /// <see cref="AggregatableAttribute"/> (aggregation) with true can be used. Default is false.
+    /// When true, only properties explicitly marked with <see cref="FilterableAttribute"/> (filtering, sorting and lookups) or
+    /// <see cref="AggregatableAttribute"/> (aggregation) with true can be used. The primary key (<c>Id</c>) is always allowed for filtering and sorting.
+    /// Default is true: properties that are not opted in are not exposed to clients. Set to false only for backward compatibility.
     /// </summary>
-    public static bool RequireExplicitOptIn { get; set; }
+    public static bool RequireExplicitOptIn { get; set; } = true;
+
+    /// <summary>
+    /// Maximum number of filter criteria in one request. Larger requests are rejected. Zero or less disables the limit. Default is 50.
+    /// </summary>
+    public static int MaxCriteriaCount { get; set; } = 50;
+
+    /// <summary>
+    /// Maximum number of values of one <c>In</c> or <c>NotIn</c> criteria. Larger lists are rejected. Zero or less disables the limit. Default is 1000.
+    /// </summary>
+    public static int MaxListItemCount { get; set; } = 1000;
 
     /// <summary>
     /// Property names (case insensitive) that clients cannot filter, sort or aggregate by unless they are explicitly marked with
@@ -116,21 +127,27 @@ public static class RequestPropertyPolicy
 
     private static bool Evaluate(PropertyInfo property, RequestPropertyUsage usage, bool strict)
     {
+        // An explicit attribute decides for filtering, sorting and lookups alike: [Filterable(false)] blocks sorting and lookups too.
         bool? explicitlyAllowed = usage switch
         {
             RequestPropertyUsage.Aggregate => property.GetCustomAttribute<AggregatableAttribute>()?.Aggregatable,
-            RequestPropertyUsage.Filter => property.GetCustomAttribute<FilterableAttribute>()?.Filterable,
-            _ => property.GetCustomAttribute<FilterableAttribute>() is { Filterable: true } ? true : null,
+            _ => property.GetCustomAttribute<FilterableAttribute>()?.Filterable,
         };
 
         if (explicitlyAllowed.HasValue)
             return explicitlyAllowed.Value;
 
-        if (strict || IsSensitive(property))
+        if (IsSensitive(property))
+            return false;
+
+        // Opt-in mode: without an explicit attribute only the primary key is allowed.
+        if (strict && !string.Equals(property.Name, PrimaryKeyName, StringComparison.OrdinalIgnoreCase))
             return false;
 
         return true;
     }
+
+    private const string PrimaryKeyName = "Id";
 
     private static bool IsSensitive(PropertyInfo property)
         => RequestQueryOptions.SensitivePropertyNames.Contains(property.Name)

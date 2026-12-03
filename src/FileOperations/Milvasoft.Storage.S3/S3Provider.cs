@@ -13,6 +13,11 @@ namespace Milvasoft.Storage.S3;
 /// </summary>
 public class S3Provider(IAmazonS3 client, StorageProviderOptions options) : StorageProviderBase(options), IS3Provider
 {
+    /// <summary>
+    /// Upper bound of the pre-signed URL lifetime (7 days, the SigV4 maximum).
+    /// </summary>
+    private const int MaxPreSignedUrlExpirationMinutes = 7 * 24 * 60;
+
     private readonly IAmazonS3 _client = client;
     private const int _maxKeysPerDeleteRequest = 1000;
 
@@ -263,6 +268,10 @@ public class S3Provider(IAmazonS3 client, StorageProviderOptions options) : Stor
                                        Dictionary<string, string> metadatas = null,
                                        long? contentLength = null)
     {
+        // S3 SigV4 pre-signed URLs live at most 7 days; a non-positive or huge lifetime is a mistake or an abuse.
+        if (expiresIn < 1 || expiresIn > MaxPreSignedUrlExpirationMinutes)
+            throw new ArgumentOutOfRangeException(nameof(expiresIn), $"Expiration must be between 1 and {MaxPreSignedUrlExpirationMinutes} minutes.");
+
         var request = new GetPreSignedUrlRequest
         {
             BucketName = _s3Configuration.BucketName,

@@ -1251,7 +1251,25 @@ public class JsonOperations : IJsonOperations
         }
     }
 
-    private string GetFilePath(string filePath) => !string.IsNullOrWhiteSpace(_basePath) ? Path.Combine(_basePath, filePath) : filePath;
+    /// <summary>
+    /// Resolves <paramref name="filePath"/> under the base path. Rooted paths and paths that escape the base path (e.g. "../x") are rejected.
+    /// </summary>
+    private string GetFilePath(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(_basePath))
+            return filePath;
+
+        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(_basePath));
+        var fullPath = Path.GetFullPath(Path.Combine(root, filePath ?? string.Empty));
+
+        bool isInsideRoot = fullPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)
+                            || string.Equals(fullPath, root, StringComparison.OrdinalIgnoreCase);
+
+        if (!isInsideRoot)
+            throw new ArgumentException($"File path '{filePath}' resolves outside of the configured base path.", nameof(filePath));
+
+        return fullPath;
+    }
 
     #endregion
 }

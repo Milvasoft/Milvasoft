@@ -616,13 +616,14 @@ public static partial class FormFileOperations
 
     private static readonly Dictionary<FileType, string[]> _defaultFileExtensions = new()
     {
-        [FileType.Image] = [".ai", ".bmp", ".gif", ".ico", ".jpeg", ".jpg", ".png", ".ps", ".svg", ".tif", ".tiff"],
+        // .svg (active content) is intentionally not allowed by default.
+        [FileType.Image] = [".bmp", ".gif", ".ico", ".jpeg", ".jpg", ".png", ".tif", ".tiff"],
         [FileType.Video] = [".3g2", ".3gp", ".h264", ".m4v", ".mkv", ".mov", ".mp4", ".mpg", ".mpeg", ".wmv"],
         [FileType.Audio] = [".aif", ".cda", ".mid", ".mp3", ".mpa", ".ogg", ".wav", ".wma", ".wpl"],
         [FileType.EMail] = [".email", ".eml", ".emlx", ".msg", ".oft", ".ost", ".pst", ".vcf"],
         [FileType.Document] = [".doc", ".docx", ".odt", ".pdf", ".rtf", ".tex", ".txt", ".wpd", ".ods", ".xls", ".xlsm", ".xlsx", ".key", ".odp", ".pps", ".ppt", ".pptx"],
         [FileType.Compressed] = [".arj", ".deb", ".pkg", ".rar", ".rpm", ".zip"],
-        [FileType.InternetRelated] = [".ai", ".bmp", ".gif", ".ico", ".jpeg", ".jpg", ".png", ".ps", ".psd", ".svg", ".tif", ".tiff"],
+        [FileType.InternetRelated] = [".bmp", ".gif", ".ico", ".jpeg", ".jpg", ".png", ".psd", ".tif", ".tiff"],
         [FileType.Font] = [".fnt", ".fon", ".otf", ".ttf"],
     };
 

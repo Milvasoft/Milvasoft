@@ -6,7 +6,7 @@ using Milvasoft.Identity.TokenProvider.AuthToken;
 using Moq;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
+using System.Security.Cryptography;
 
 namespace Milvasoft.UnitTests.IdentityTests;
 
@@ -21,7 +21,8 @@ public class MilvaTokenManagerTests
             {
                 UseUtcForDateTimes = true,
                 ExpirationMinute = 10,
-                SymmetricPublicKey = "9321acf6145bc0a5d573a835be473682992d17a17830de85a122c715633ae5e9",
+                // A fresh random signing key per test instance: no key material is kept in source.
+                SymmetricPublicKey = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant(),
                 SecurityKeyType = SecurityKeyType.Symmetric,
                 TokenValidationParameters = new TokenValidationParameters
                 {
@@ -31,11 +32,11 @@ public class MilvaTokenManagerTests
                     ValidateIssuerSigningKey = true,
                     ValidIssuer = "TestIssuer",
                     ValidAudience = "TestAudience",
-                    IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("w!z%C*F-JaNdRgUk"))
                 }
             }
         };
 
+        // The issuer signing key is derived from SymmetricPublicKey.
         identityOptions.Token.TokenValidationParameters.IssuerSigningKey = identityOptions.Token.GetSecurityKey();
 
         return identityOptions;
