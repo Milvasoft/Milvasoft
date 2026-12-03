@@ -181,8 +181,9 @@ public static class StorageHelper
 
     /// <summary>
     /// Returns the content type to store for a file. The type is derived from the file extension on the server.
-    /// The client supplied <paramref name="clientContentType"/> is used only for unknown extensions and never if it is an active
-    /// (scriptable) type such as text/html or image/svg+xml.
+    /// The client supplied <paramref name="clientContentType"/> is used only for unknown extensions. Active (scriptable) types
+    /// such as text/html, image/svg+xml or text/javascript are never returned, neither from the client nor from the extension;
+    /// those files are stored as application/octet-stream so browsers download them instead of executing them.
     /// </summary>
     /// <param name="fileName">File name or path with extension.</param>
     /// <param name="clientContentType">Content type declared by the client.</param>
@@ -191,7 +192,7 @@ public static class StorageHelper
         var extension = Path.GetExtension(fileName);
 
         if (!string.IsNullOrEmpty(extension) && MimeTypeHelper.TryGetMimeType(extension, out var mimeType))
-            return mimeType;
+            return _activeContentTypes.Contains(mimeType) ? "application/octet-stream" : mimeType;
 
         if (!string.IsNullOrWhiteSpace(clientContentType)
             && MediaTypeHeaderValue.TryParse(clientContentType, out var parsed)
@@ -274,7 +275,8 @@ public static class StorageHelper
         FileType.Compressed => [".zip", ".rar", ".tar", ".gz", ".7z"],
         FileType.Font => [".ttf", ".otf", ".woff", ".woff2"],
         FileType.EMail => [".eml", ".msg"],
-        FileType.InternetRelated => [".html", ".css", ".js", ".json", ".xml"],
+        // Active types (.html, .js, .xml, .svg) are intentionally not allowed by default.
+        FileType.InternetRelated => [".css", ".json"],
         FileType.ARModel => [".glb", ".gltf", ".usdz"],
         _ => []
     };

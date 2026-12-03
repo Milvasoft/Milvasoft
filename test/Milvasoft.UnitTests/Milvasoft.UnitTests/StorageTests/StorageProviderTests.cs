@@ -213,6 +213,10 @@ public class StorageProviderTests : IDisposable
     [InlineData("a.unknownext", "image/svg+xml", "application/octet-stream")]
     [InlineData("a.unknownext", "image/heic", "image/heic")]
     [InlineData("a", null, "application/octet-stream")]
+    [InlineData("a.svg", null, "application/octet-stream")]
+    [InlineData("a.html", null, "application/octet-stream")]
+    [InlineData("a.js", null, "application/octet-stream")]
+    [InlineData("a.xml", null, "application/octet-stream")]
     public void GetSafeContentType_ShouldNotTrustActiveClientContentTypes(string fileName, string clientContentType, string expected)
         => StorageHelper.GetSafeContentType(fileName, clientContentType).Should().Be(expected);
 
