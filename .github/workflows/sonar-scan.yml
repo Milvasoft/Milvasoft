@@ -3,29 +3,38 @@ name: SonarScan
 on:
   push:
     branches: [ master ]
+
+# Least privilege: the scan only reads the repository.
+permissions:
+  contents: read
+
 jobs:
   build:
     if: contains(github.event.head_commit.message, 'sonar_scan')
     name: Build
     runs-on: windows-latest
+    env:
+      # Passed as environment variables, not as command line arguments, so they do not show up in process listings or logs.
+      SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+      SONAR_HOST_URL: ${{ secrets.SONAR_HOST_URL }}
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0  # Shallow clones should be disabled for a better relevancy of analysis
       - name: Set up JDK 17
-        uses: actions/setup-java@v2
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           java-version: '17' # Set up Java 17, because SonarCloud requires it
           distribution: 'adopt'
       - name: Cache SonarQube packages
-        uses: actions/cache@v1
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: ~\sonar\cache
           key: ${{ runner.os }}-sonar
           restore-keys: ${{ runner.os }}-sonar
       - name: Cache SonarQube scanner
         id: cache-sonar-scanner
-        uses: actions/cache@v1
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
           path: .\.sonar\scanner
           key: ${{ runner.os }}-sonar-scanner
@@ -36,14 +45,13 @@ jobs:
         run: |
           New-Item -Path .\.sonar\scanner -ItemType Directory
           dotnet tool update dotnet-sonarscanner --tool-path .\.sonar\scanner
-          restore-keys: ${{ runner.os }}-sonar-scanner
       - name: Install dotnet-coverage tool
         shell: powershell
         run: dotnet tool install -g dotnet-coverage
       - name: Build and analyze
         shell: powershell
         run: |
-          .\.sonar\scanner\dotnet-sonarscanner begin /k:"Milvasoft_Milvasoft_AZF-6AlyPVjoolAtOU46" /d:sonar.login="${{ secrets.SONAR_TOKEN }}" /d:sonar.host.url="${{ secrets.SONAR_HOST_URL }}"
+          .\.sonar\scanner\dotnet-sonarscanner begin /k:"Milvasoft_Milvasoft_AZF-6AlyPVjoolAtOU46"
           dotnet build --no-incremental
           dotnet-coverage collect 'dotnet test' -f xml  -o 'coverage.xml'
-          .\.sonar\scanner\dotnet-sonarscanner end /d:sonar.login="${{ secrets.SONAR_TOKEN }}"
+          .\.sonar\scanner\dotnet-sonarscanner end
