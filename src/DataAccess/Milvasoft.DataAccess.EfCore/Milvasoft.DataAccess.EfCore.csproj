@@ -25,7 +25,7 @@
 	</ItemGroup>
 
 	<ItemGroup>
-	  <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.0" />
+	  <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="11.0.1" />
 	  <PackageReference Include="MongoDB.Bson" Version="3.14.1" />
 	  <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
 	</ItemGroup>
