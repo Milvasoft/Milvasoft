@@ -1,6 +1,8 @@
 ﻿using Milvasoft.Caching.Redis.Accessor;
+using Milvasoft.Caching.Redis.Options;
 using Newtonsoft.Json;
 using StackExchange.Redis;
+using StackExchange.Redis.KeyspaceIsolation;
 using System.Net;
 
 namespace Milvasoft.Caching.Redis;
@@ -14,6 +16,8 @@ namespace Milvasoft.Caching.Redis;
 /// </remarks>
 public partial class RedisAccessor : IRedisAccessor
 {
+    private const int _scanPageSize = 500;
+
     private readonly IConnectionMultiplexer _client;
     private readonly IDatabase _database;
 
@@ -21,13 +25,29 @@ public partial class RedisAccessor : IRedisAccessor
     /// Initializes new instance of <see cref="RedisAccessor"/> with the shared <paramref name="connectionMultiplexer"/>.
     /// </summary>
     /// <param name="connectionMultiplexer">Shared connection multiplexer. It is not owned by the accessor.</param>
-    public RedisAccessor(IConnectionMultiplexer connectionMultiplexer)
+    public RedisAccessor(IConnectionMultiplexer connectionMultiplexer) : this(connectionMultiplexer, null)
+    {
+    }
+
+    /// <summary>
+    /// Initializes new instance of <see cref="RedisAccessor"/> with the shared <paramref name="connectionMultiplexer"/> and the key
+    /// prefix of <paramref name="options"/>.
+    /// </summary>
+    /// <param name="connectionMultiplexer">Shared connection multiplexer. It is not owned by the accessor.</param>
+    /// <param name="options">Caching options. When null, no prefix is used.</param>
+    public RedisAccessor(IConnectionMultiplexer connectionMultiplexer, ICacheOptions<RedisCachingOptions> options)
     {
         ArgumentNullException.ThrowIfNull(connectionMultiplexer);
 
         _client = connectionMultiplexer;
-        _database = _client.GetDatabase();
+        KeyPrefix = (options as RedisCachingOptions)?.KeyPrefix ?? string.Empty;
+        _database = WithKeyPrefix(_client.GetDatabase());
     }
+
+    /// <summary>
+    /// Prefix of the keys of this accessor, see <see cref="RedisCachingOptions.KeyPrefix"/>. Empty when there is none.
+    /// </summary>
+    public string KeyPrefix { get; }
 
     /// <summary>
     /// Gets redis client connection state.
@@ -36,13 +56,13 @@ public partial class RedisAccessor : IRedisAccessor
     public bool IsConnected() => _client.IsConnected;
 
     /// <summary>
-    /// Gets redis database.
+    /// Gets redis database. Keys used through it get <see cref="KeyPrefix"/>.
     /// </summary>
     /// <returns></returns>
-    public IDatabase GetDatabase(int db = -1, object asyncState = null) => _client.GetDatabase(db, asyncState);
+    public IDatabase GetDatabase(int db = -1, object asyncState = null) => WithKeyPrefix(_client.GetDatabase(db, asyncState));
 
     /// <summary>
-    /// Gets redis server.
+    /// Gets redis server. Server commands do not apply <see cref="KeyPrefix"/>.
     /// </summary>
     /// <returns></returns>
     public IServer GetServer(string host, int port, object asyncState = null) => _client.GetServer(host, port, asyncState);
@@ -166,15 +186,38 @@ public partial class RedisAccessor : IRedisAccessor
     /// <summary>
     /// Removes all keys of the accessor's database on every connected primary server.
     /// The multiplexer must be configured with <see cref="ConfigurationOptions.AllowAdmin"/> at startup.
+    /// With a <see cref="KeyPrefix"/>, only the keys that start with it are searched and removed and admin mode is not needed.
     /// </summary>
     /// <returns></returns>
     public void Purge()
     {
         foreach (var server in GetConnectedPrimaryServers())
-            server.FlushDatabase(_database.Database);
+        {
+            if (KeyPrefix.Length == 0)
+            {
+                server.FlushDatabase(_database.Database);
+                continue;
+            }
+
+            // Scanned keys already contain the prefix, so they are deleted through the database without it.
+            var database = _client.GetDatabase();
+
+            foreach (var keys in server.Keys(database.Database, PrefixPattern(), _scanPageSize).Chunk(_scanPageSize))
+                foreach (var slotKeys in GroupBySlot(keys))
+                    database.KeyDelete(slotKeys);
+        }
     }
 
     #endregion
+
+    private IDatabase WithKeyPrefix(IDatabase database) => KeyPrefix.Length == 0 ? database : database.WithKeyPrefix(KeyPrefix);
+
+    // The prefix is matched literally, so the characters that are wildcards in a scan pattern are escaped.
+    private RedisValue PrefixPattern()
+        => $"{KeyPrefix.Replace("\\", "\\\\").Replace("*", "\\*").Replace("?", "\\?").Replace("[", "\\[").Replace("]", "\\]")}*";
+
+    // A cluster rejects a command whose keys are in different slots.
+    private IEnumerable<RedisKey[]> GroupBySlot(RedisKey[] keys) => keys.GroupBy(_client.GetHashSlot).Select(group => group.ToArray());
 
     private IServer[] GetConnectedPrimaryServers()
     {

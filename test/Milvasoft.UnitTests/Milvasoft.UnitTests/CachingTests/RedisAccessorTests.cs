@@ -1,5 +1,8 @@
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
+using Milvasoft.Caching.Builder;
 using Milvasoft.Caching.Redis;
+using Milvasoft.Caching.Redis.Accessor;
 using Milvasoft.Caching.Redis.Options;
 using Milvasoft.Core.Exceptions;
 using Moq;
@@ -221,6 +224,135 @@ public class RedisAccessorTests
         // Assert
         primary.Verify(s => s.FlushDatabase(3, It.IsAny<CommandFlags>()), Times.Once);
         replica.Verify(s => s.FlushDatabase(It.IsAny<int>(), It.IsAny<CommandFlags>()), Times.Never);
+    }
+
+    #endregion
+
+    #region Key prefix
+
+    [Fact]
+    public async Task Operations_WithKeyPrefix_ShouldUseThePrefixEverywhere()
+    {
+        // Arrange
+        var accessor = new RedisAccessor(_multiplexer.Object, new RedisCachingOptions { KeyPrefix = "app:" });
+        var expected = (RedisKey)"app:key";
+        var expectedKeys = new RedisKey[] { "app:key" };
+        var expiration = new DateTime(2030, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+
+        // Act
+        accessor.Get("key");
+        accessor.Get(["key"]);
+        await accessor.GetAsync("key");
+        await accessor.GetAsync(["key"]);
+        accessor.Set("key", "value");
+        await accessor.SetAsync("key", "value");
+        await accessor.SetAsync([new KeyValuePair<RedisKey, RedisValue>("key", "value")]);
+        accessor.Remove("key");
+        await accessor.RemoveAsync("key");
+        await accessor.RemoveAsync(["key"]);
+        accessor.KeyExists("key");
+        await accessor.KeyExistsAsync("key");
+        accessor.KeyExpire("key", TimeSpan.FromMinutes(1));
+        await accessor.KeyExpireAsync("key", expiration);
+        accessor.GetDatabase().StringGet("key");
+
+        // Assert
+        accessor.KeyPrefix.Should().Be("app:");
+        _database.Invocations.Where(i => i.Method.Name != "get_Database").Should().HaveCount(15);
+
+        foreach (var invocation in _database.Invocations.Where(i => i.Method.Name != "get_Database"))
+        {
+            var keys = invocation.Arguments[0] switch
+            {
+                RedisKey key => [key],
+                RedisKey[] array => array,
+                KeyValuePair<RedisKey, RedisValue>[] pairs => pairs.Select(p => p.Key).ToArray(),
+                _ => []
+            };
+
+            keys.Should().Equal(expected);
+        }
+
+        _database.Verify(d => d.KeyDeleteAsync(expectedKeys, It.IsAny<CommandFlags>()), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void Operations_WithoutKeyPrefix_ShouldUseTheDatabaseDirectly(string prefix)
+    {
+        // Arrange
+        var accessor = new RedisAccessor(_multiplexer.Object, new RedisCachingOptions { KeyPrefix = prefix });
+
+        // Act
+        accessor.Remove("key");
+
+        // Assert
+        accessor.KeyPrefix.Should().BeEmpty();
+        accessor.GetDatabase().Should().BeSameAs(_database.Object);
+        _database.Verify(d => d.KeyDelete("key", It.IsAny<CommandFlags>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Purge_WithKeyPrefix_ShouldDeleteOnlyTheMatchingKeysWithoutFlushing()
+    {
+        // Arrange
+        RedisKey[] found = [.. Enumerable.Range(0, 1001).Select(i => (RedisKey)$"a*[1]:{i}")];
+        var primary = CreateServer(isReplica: false);
+        var patterns = new List<string>();
+        primary.Setup(s => s.Keys(3, It.IsAny<RedisValue>(), It.IsAny<int>(), It.IsAny<long>(), It.IsAny<int>(), It.IsAny<CommandFlags>()))
+               .Callback((int _, RedisValue pattern, int _, long _, int _, CommandFlags _) => patterns.Add(pattern))
+               .Returns(found);
+        primary.Setup(s => s.KeysAsync(3, It.IsAny<RedisValue>(), It.IsAny<int>(), It.IsAny<long>(), It.IsAny<int>(), It.IsAny<CommandFlags>()))
+               .Callback((int _, RedisValue pattern, int _, long _, int _, CommandFlags _) => patterns.Add(pattern))
+               .Returns(ToAsync(found));
+        _multiplexer.Setup(m => m.GetServers()).Returns([primary.Object]);
+
+        var deleted = new List<RedisKey>();
+        _database.Setup(d => d.KeyDelete(It.IsAny<RedisKey[]>(), It.IsAny<CommandFlags>()))
+                 .Callback((RedisKey[] keys, CommandFlags _) => deleted.AddRange(keys));
+        _database.Setup(d => d.KeyDeleteAsync(It.IsAny<RedisKey[]>(), It.IsAny<CommandFlags>()))
+                 .Callback((RedisKey[] keys, CommandFlags _) => deleted.AddRange(keys))
+                 .ReturnsAsync(0);
+
+        var accessor = new RedisAccessor(_multiplexer.Object, new RedisCachingOptions { KeyPrefix = "a*[1]:" });
+
+        // Act
+        accessor.Purge();
+        await accessor.PurgeAsync();
+
+        // Assert
+        patterns.Should().Equal(@"a\*\[1\]:*", @"a\*\[1\]:*");
+        deleted.Should().Equal([.. found, .. found]);
+        primary.Verify(s => s.FlushDatabase(It.IsAny<int>(), It.IsAny<CommandFlags>()), Times.Never);
+        primary.Verify(s => s.FlushDatabaseAsync(It.IsAny<int>(), It.IsAny<CommandFlags>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("shop:")]
+    [InlineData("")]
+    public void WithRedisAccessor_ShouldGiveTheConfiguredPrefixToTheAccessor(string prefix)
+    {
+        // Arrange
+        var services = new ServiceCollection();
+        services.AddSingleton(_multiplexer.Object);
+        services.AddMilvaCaching().WithRedisAccessor(new RedisCachingOptions { KeyPrefix = prefix });
+        using var provider = services.BuildServiceProvider();
+
+        // Act
+        var accessor = (RedisAccessor)provider.GetRequiredService<IRedisAccessor>();
+
+        // Assert
+        accessor.KeyPrefix.Should().Be(prefix);
+    }
+
+    private static async IAsyncEnumerable<RedisKey> ToAsync(IEnumerable<RedisKey> keys)
+    {
+        foreach (var key in keys)
+        {
+            await Task.Yield();
+            yield return key;
+        }
     }
 
     #endregion

@@ -82,7 +82,11 @@ public class RedisLocalizationManager(ICacheAccessor<RedisAccessor> cacheAccesso
         // Only the keys of the current culture's resources are scanned (the key format applied to a wildcard), not the whole database.
         var pattern = _localizationOptions.KeyFormatMethod.Invoke("*", CultureInfo.CurrentUICulture.Name);
 
-        var keys = server.Keys(pattern: pattern).Select(k => k.ToString()).ToList();
+        // Server commands do not apply the key prefix of the accessor: it is added to the pattern and removed from the found keys.
+        var prefix = _cacheAccessor.KeyPrefix;
+        var escapedPrefix = prefix.Replace("\\", "\\\\").Replace("*", "\\*").Replace("?", "\\?").Replace("[", "\\[").Replace("]", "\\]");
+
+        var keys = server.Keys(pattern: $"{escapedPrefix}{pattern}").Select(k => k.ToString()[prefix.Length..]).ToList();
 
         if (keys.Count == 0)
             return [];

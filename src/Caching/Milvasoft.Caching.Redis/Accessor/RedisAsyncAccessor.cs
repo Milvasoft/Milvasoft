@@ -147,6 +147,7 @@ public partial class RedisAccessor
     /// <summary>
     /// Removes all keys of the accessor's database on every connected primary server. Same as <see cref="PurgeAsync"/>.
     /// The multiplexer must be configured with <see cref="ConfigurationOptions.AllowAdmin"/> at startup.
+    /// With a <see cref="KeyPrefix"/>, only the keys that start with it are searched and removed and admin mode is not needed.
     /// </summary>
     /// <returns></returns>
     public Task FlushDatabaseAsync() => PurgeAsync();
@@ -211,12 +212,41 @@ public partial class RedisAccessor
     /// <summary>
     /// Removes all keys of the accessor's database on every connected primary server.
     /// The multiplexer must be configured with <see cref="ConfigurationOptions.AllowAdmin"/> at startup.
+    /// With a <see cref="KeyPrefix"/>, only the keys that start with it are searched and removed and admin mode is not needed.
     /// </summary>
     /// <returns></returns>
     public async Task PurgeAsync()
     {
         foreach (var server in GetConnectedPrimaryServers())
-            await server.FlushDatabaseAsync(_database.Database).ConfigureAwait(false);
+        {
+            if (KeyPrefix.Length == 0)
+            {
+                await server.FlushDatabaseAsync(_database.Database).ConfigureAwait(false);
+                continue;
+            }
+
+            // Scanned keys already contain the prefix, so they are deleted through the database without it.
+            var database = _client.GetDatabase();
+            var keys = new List<RedisKey>(_scanPageSize);
+
+            await foreach (var key in server.KeysAsync(database.Database, PrefixPattern(), _scanPageSize).ConfigureAwait(false))
+            {
+                keys.Add(key);
+
+                if (keys.Count == _scanPageSize)
+                    await DeleteKeysAsync(database, keys).ConfigureAwait(false);
+            }
+
+            await DeleteKeysAsync(database, keys).ConfigureAwait(false);
+        }
+    }
+
+    private async Task DeleteKeysAsync(IDatabase database, List<RedisKey> keys)
+    {
+        foreach (var slotKeys in GroupBySlot([.. keys]))
+            await database.KeyDeleteAsync(slotKeys).ConfigureAwait(false);
+
+        keys.Clear();
     }
 
     /// <summary>
