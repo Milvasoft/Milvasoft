@@ -18,8 +18,8 @@
 
 		<PackageId>Milvasoft.Middlewares.Redis</PackageId>
 		<Product>Milvasoft.Middlewares.Redis</Product>
-		<Description>Redis implementations for the Milvasoft middlewares.</Description>
-		<PackageTags>middleware, redis, idempotency, security stamp</PackageTags>
+		<Description>Redis implementations for the Milvasoft middlewares and a Redis rate limiter.</Description>
+		<PackageTags>middleware, redis, idempotency, security stamp, rate limiting</PackageTags>
 
 	</PropertyGroup>
 

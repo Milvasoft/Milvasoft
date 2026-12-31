@@ -36,8 +36,69 @@ builder.Services.AddMilvaRedisSecurityStampStore();
 - Redis not reachable: the stamp is read from the source, the requests are still validated. `InvalidateAsync` throws, because the old stamp can still be cached for up to `CacheDuration`. Repeat it, or accept that delay.
 - Key: `KeyPrefix` + `security-stamp:` + user id. The value contains the stamp, so protect Redis like the database.
 
+## Rate limiting
+
+A policy for the rate limiting middleware of ASP.NET Core. All servers count together.
+
+```csharp
+using Milvasoft.Middlewares.Redis;                // AddMilvaRedisRateLimiter
+using Milvasoft.Middlewares.Redis.RateLimiting;   // RateLimitFailureBehavior
+
+builder.Services.AddMilvaRedisRateLimiter("api", o =>
+{
+    o.PermitLimit = 100;
+    o.Window = TimeSpan.FromMinutes(1);
+});
+builder.Services.AddMilvaRedisRateLimiter("login", o =>
+{
+    o.PermitLimit = 10;
+    o.Window = TimeSpan.FromMinutes(5);
+    o.PartitionByAddressOnly = true;
+});
+
+app.UseForwardedHeaders();        // behind a proxy, with the trusted proxies configured
+app.UseMilvaExceptionHandling();
+app.UseRouting();                 // before UseRateLimiter, otherwise the policies of the endpoints are not seen
+app.UseAuthentication();          // before UseRateLimiter, otherwise users are counted by address
+app.UseRateLimiter();
+app.UseAuthorization();
+app.MapControllers();
+
+[HttpPost("login")]
+[EnableRateLimiting("login")]     // Microsoft.AspNetCore.RateLimiting
+public Task<IActionResult> Login(LoginRequest request) => ...
+```
+
+- Counted per user (tenant and user id), without a user per `Connection.RemoteIpAddress`. No request header is read.
+- IPv6 addresses count per /64 network, because one subscriber can choose from all of its addresses. IPv4 mapped addresses count as IPv4.
+- Over the limit: 429 with `Retry-After` and the response envelope (`TooManyRequests`). It honors `ResponseWriter` and `StatusCodeMessageKeys` of `ExceptionHandlingOptions`. Rejected requests are not counted.
+- Counting and expiration are one Lua script with the clock of Redis (`TIME`), so a key never stays without expiration and the clocks of the servers do not matter. Needs Redis 5 or later.
+- Key: `KeyPrefix` + `rate-limit:` + policy + hash of the caller.
+
+| `RedisRateLimitPolicyOptions` | Default | Meaning |
+|---|---|---|
+| `PermitLimit`, `Window` | required | the window begins with the first request |
+| `FailureBehavior` | `UseLocalLimit` | while Redis cannot be reached: `UseLocalLimit` counts in the memory of each server, `Allow` lets everything pass, `Reject` answers 503 `RateLimiterUnavailable` |
+| `PartitionByAddressOnly` | `false` | for login and similar endpoints |
+| `Ipv6PrefixLength` | 64 | |
+| `PartitionKeyResolver` | none | `Func<HttpContext, string>`: another value to count by; `null` keeps the default |
+
+`UseLocalLimit` is the default because the other two make a Redis failure worse: `Allow` removes the protection of a login endpoint, `Reject` stops the whole application. With n servers a client gets at most n times the limit during the failure.
+
+`RedisFixedWindowRateLimiter` is a `System.Threading.RateLimiting.RateLimiter` and can be used without the policy. Call `AcquireAsync`; `AttemptAcquire` cannot ask Redis and never acquires.
+
+Pitfalls:
+
+- A fixed window allows up to twice the limit in a short time, at the end of one window and the beginning of the next.
+- All endpoints with the same policy share one limit. Use one policy per endpoint for separate limits.
+- With `GlobalLimiter` in memory, the middleware asks it twice for a request that also has a Redis policy, so it counts such requests twice.
+- Users of an authentication scheme that is not the default one are known only after `UseAuthorization`. Put `UseRateLimiter` after it for them.
+- Without `UseForwardedHeaders` all clients behind a proxy have the address of the proxy and share one limit.
+- Users behind one NAT share the limit of the address. Do not set it too low.
+- An address limit does not stop a distributed attack on one account. Count failed logins per account as well.
+
 ## Pitfalls
 
 - Applications that share a Redis database need a `KeyPrefix` each, otherwise they share their keys.
-- Use a Redis without key eviction (`maxmemory-policy noeviction`), or one that is large enough. An evicted key runs a repeated request again.
+- Use a Redis without key eviction (`maxmemory-policy noeviction`), or one that is large enough. An evicted key runs a repeated request again or resets a limit.
 - While Redis is disconnected, commands are not sent and the failure option applies at once. A slow Redis is waited for up to `AsyncTimeout` of the connection.

@@ -3,7 +3,7 @@
 `ICacheAccessor` over StackExchange.Redis with JSON serialization.
 
 **Use** for shared caches across instances, and as the accessor of the cache interceptor.
-**Do not use** it expecting distributed locks or rate limiting helpers. Use `GetDatabase()` for those.
+**Do not use** it expecting distributed locks, use `GetDatabase()` for those. Rate limiting is in [Milvasoft.Middlewares.Redis](middlewares-redis.md).
 
 ## Registration
 
