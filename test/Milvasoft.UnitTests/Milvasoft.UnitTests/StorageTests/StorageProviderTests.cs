@@ -1,9 +1,13 @@
 using Amazon.S3;
 using Amazon.S3.Model;
+using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
 using Milvasoft.Core.Utils.Constants;
 using Milvasoft.Storage;
+using Milvasoft.Storage.Abs.AzureAbs;
+using Milvasoft.Storage.Abstract;
 using Milvasoft.Storage.Models;
 using Milvasoft.Storage.Providers;
 using Milvasoft.Storage.Providers.LocalFile;
@@ -356,6 +360,138 @@ public class StorageProviderTests : IDisposable
 
         result.IsSuccess.Should().BeTrue();
         deleted.Should().Be(2001);
+    }
+
+    #endregion
+
+    #region Cloud providers UploadAsync validation
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CloudProviders_UploadAsync_LargerThanMaxFileSize_ShouldFailWithoutUploading(bool useS3)
+    {
+        var (provider, uploads) = CreateCloudProvider(useS3, o => o.MaxFileSize = 4);
+
+        var tooBig = await provider.UploadAsync(CreateFormFile("01234"), "uploads/a.txt", Ct);
+        var fits = await provider.UploadAsync(CreateFormFile("0123"), "uploads/b.txt", Ct);
+
+        tooBig.IsSuccess.Should().BeFalse();
+        tooBig.Message.Should().Be(UploadValidationStream.FileSizeTooBig);
+        fits.IsSuccess.Should().BeTrue();
+        uploads.Should().Equal("uploads/b.txt");
+    }
+
+    [Theory]
+    [InlineData(true, "a.html")]
+    [InlineData(false, "a.html")]
+    [InlineData(true, "a")]
+    [InlineData(false, "a")]
+    public async Task CloudProviders_UploadAsync_WithExtensionNotInAllowedFileExtensions_ShouldFailWithoutUploading(bool useS3, string fileName)
+    {
+        var (provider, uploads) = CreateCloudProvider(useS3, o => o.AllowedFileExtensions = [".png", "txt"]);
+
+        var result = await provider.UploadAsync(CreateFormFile("content", fileName), "uploads/a.png", Ct);
+
+        result.IsSuccess.Should().BeFalse();
+        result.Message.Should().Be(LocalizerKeys.UnsupportedMediaType);
+        uploads.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true, "a.TXT", "uploads/a")]
+    [InlineData(false, "a.TXT", "uploads/a")]
+    [InlineData(true, "", "uploads/a.txt")]
+    [InlineData(false, "", "uploads/a.txt")]
+    public async Task CloudProviders_UploadAsync_WithAllowedExtension_ShouldUpload(bool useS3, string fileName, string filePath)
+    {
+        var (provider, uploads) = CreateCloudProvider(useS3, o => o.AllowedFileExtensions = [".png", "txt"]);
+
+        var result = await provider.UploadAsync(CreateFormFile("content", fileName), filePath, Ct);
+
+        result.IsSuccess.Should().BeTrue();
+        result.FullPath.Should().Be(filePath);
+        uploads.Should().Equal(filePath);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CloudProviders_UploadAsync_WithRegisteredSignature_ShouldCheckContent(bool useS3)
+    {
+        StorageHelper.RegisterFileSignature(".mtstcloud", Encoding.UTF8.GetBytes("SIGN"));
+        var (provider, uploads) = CreateCloudProvider(useS3, o => o.AllowedFileExtensions = [".mtstcloud"]);
+
+        var wrong = await provider.UploadAsync(CreateFormFile("other content", "a.mtstcloud"), "wrong.mtstcloud", Ct);
+        var right = await provider.UploadAsync(CreateFormFile("SIGNed content", "a.mtstcloud"), "right.mtstcloud", Ct);
+
+        wrong.IsSuccess.Should().BeFalse();
+        wrong.Message.Should().Be(LocalizerKeys.UnsupportedMediaType);
+        right.IsSuccess.Should().BeTrue();
+        uploads.Should().Equal("right.mtstcloud");
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public async Task CloudProviders_UploadAsync_WithoutConfiguredLimits_ShouldUploadEveryFile(bool useS3, bool emptyList)
+    {
+        StorageHelper.RegisterFileSignature(".mtstfree", Encoding.UTF8.GetBytes("SIGN"));
+        var (provider, uploads) = CreateCloudProvider(useS3, o => o.AllowedFileExtensions = emptyList ? [" "] : null);
+
+        (await provider.UploadAsync(CreateFormFile("content", "a.anything"), "a", Ct)).IsSuccess.Should().BeTrue();
+        (await provider.UploadAsync(CreateFormFile("content", "noextension"), "b", Ct)).IsSuccess.Should().BeTrue();
+        (await provider.UploadAsync(CreateFormFile("content", "a.mtstfree"), "c", Ct)).IsSuccess.Should().BeTrue();
+
+        uploads.Should().Equal("a", "b", "c");
+    }
+
+    private static (IStorageProvider Provider, List<string> Uploads) CreateCloudProvider(bool useS3, Action<StorageProviderOptions> configure)
+    {
+        var uploads = new List<string>();
+        var options = new StorageProviderOptions
+        {
+            AwsS3 = new AwsS3Configuration { BucketName = "bucket" },
+            AzureBlob = new AzureAbsConfiguration { ContainerName = "container" }
+        };
+
+        configure(options);
+
+        if (useS3)
+        {
+            var s3 = new Mock<IAmazonS3>();
+
+            s3.Setup(c => c.PutObjectAsync(It.IsAny<PutObjectRequest>(), It.IsAny<CancellationToken>()))
+              .ReturnsAsync((PutObjectRequest r, CancellationToken _) =>
+              {
+                  uploads.Add(r.Key);
+
+                  return new PutObjectResponse { HttpStatusCode = System.Net.HttpStatusCode.OK };
+              });
+
+            return (new S3Provider(s3.Object, options), uploads);
+        }
+
+        var container = new Mock<BlobContainerClient>();
+
+        container.Setup(c => c.GetBlobClient(It.IsAny<string>())).Returns((string name) =>
+        {
+            var blob = new Mock<BlobClient>();
+
+            blob.Setup(b => b.UploadAsync(It.IsAny<Stream>(), It.IsAny<BlobUploadOptions>(), It.IsAny<CancellationToken>()))
+                .Callback(() => uploads.Add(name))
+                .ReturnsAsync((Azure.Response<BlobContentInfo>)null);
+
+            return blob.Object;
+        });
+
+        var service = new Mock<BlobServiceClient>();
+
+        service.Setup(s => s.GetBlobContainerClient("container")).Returns(container.Object);
+
+        return (new AbsProvider(service.Object, options), uploads);
     }
 
     #endregion

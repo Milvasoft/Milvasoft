@@ -156,6 +156,50 @@ public abstract class StorageProviderBase(StorageProviderOptions storageProvider
     }
 
     /// <summary>
+    /// Validates <paramref name="file"/> with the rules of <see cref="ReadMultipartFilesAsync"/>, but only for the configured settings:
+    /// the size when <see cref="StorageProviderOptions.MaxFileSize"/> is set, and the extension with its registered file signature
+    /// when <see cref="StorageProviderOptions.AllowedFileExtensions"/> is not empty. Without these settings every file is valid.
+    /// </summary>
+    /// <param name="file">The file to validate.</param>
+    /// <param name="filePath">Target path. Its extension is used when <paramref name="file"/> has no file name.</param>
+    /// <param name="errorMessage">
+    /// <see cref="UploadValidationStream.FileSizeTooBig"/> or <see cref="LocalizerKeys.UnsupportedMediaType"/> when the file is not valid, otherwise null.
+    /// </param>
+    /// <returns>True when the file may be uploaded.</returns>
+    protected bool TryValidateFile(IFormFile file, string filePath, out string errorMessage)
+    {
+        errorMessage = null;
+
+        if (_storageProviderOptions.AllowedFileExtensions?.Exists(e => !string.IsNullOrWhiteSpace(e)) == true)
+        {
+            var extension = Path.GetExtension(string.IsNullOrEmpty(file.FileName) ? filePath : file.FileName)?.ToLowerInvariant();
+
+            if (!StorageHelper.IsExtensionAllowed(extension, _storageProviderOptions.AllowedFileExtensions))
+            {
+                errorMessage = LocalizerKeys.UnsupportedMediaType;
+                return false;
+            }
+
+            // As in UploadValidationStream, an extension registered only with empty signatures has no content check.
+            var hasSignature = StorageHelper.FileSignatures.TryGetValue(extension, out var signatures) && signatures.Exists(s => s?.Length > 0);
+
+            if (hasSignature && !StorageHelper.ValidateFileSignature(file, extension))
+            {
+                errorMessage = LocalizerKeys.UnsupportedMediaType;
+                return false;
+            }
+        }
+
+        if (file.Length > _storageProviderOptions.MaxFileSize)
+        {
+            errorMessage = UploadValidationStream.FileSizeTooBig;
+            return false;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Creates access path to file.
     /// </summary>
     /// <param name="filePath"></param>

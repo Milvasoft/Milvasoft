@@ -17,9 +17,19 @@ public class AbsProvider(BlobServiceClient blobServiceClient, StorageProviderOpt
 {
     private readonly BlobContainerClient _containerClient = blobServiceClient.GetBlobContainerClient(options.AzureBlob.ContainerName);
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Uploads <paramref name="file"/> to the container. The file is validated with <see cref="StorageProviderOptions.MaxFileSize"/> and
+    /// <see cref="StorageProviderOptions.AllowedFileExtensions"/> when they are configured.
+    /// </summary>
+    /// <param name="file">The file to upload.</param>
+    /// <param name="filePath">Blob name.</param>
+    /// <param name="cancellationToken"></param>
+    /// <returns>A value indicating the success or failure of the upload procedure.</returns>
     public override async Task<FileOperationResult> UploadAsync(IFormFile file, string filePath, CancellationToken cancellationToken = default)
     {
+        if (!TryValidateFile(file, filePath, out var errorMessage))
+            return FileOperationResult.Failure(errorMessage);
+
         var blobClient = _containerClient.GetBlobClient(filePath);
 
         try

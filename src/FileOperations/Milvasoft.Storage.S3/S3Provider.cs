@@ -26,9 +26,19 @@ public class S3Provider(IAmazonS3 client, StorageProviderOptions options) : Stor
     /// <inheritdoc/>
     public IAmazonS3 GetClient() => _client;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Uploads <paramref name="file"/> to the bucket. The file is validated with <see cref="StorageProviderOptions.MaxFileSize"/> and
+    /// <see cref="StorageProviderOptions.AllowedFileExtensions"/> when they are configured.
+    /// </summary>
+    /// <param name="file">The file to upload.</param>
+    /// <param name="filePath">Object key.</param>
+    /// <param name="cancellationToken"></param>
+    /// <returns>A value indicating the success or failure of the upload procedure.</returns>
     public override async Task<FileOperationResult> UploadAsync(IFormFile file, string filePath, CancellationToken cancellationToken = default)
     {
+        if (!TryValidateFile(file, filePath, out var errorMessage))
+            return FileOperationResult.Failure(errorMessage);
+
         await using var inputStream = file.OpenReadStream();
 
         var request = new PutObjectRequest

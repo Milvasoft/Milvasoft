@@ -55,7 +55,7 @@ services.AddMilvaStorageProvider(configuration).WithLocalFileProvider();   // IL
 services.AddMilvaStorageProvider(configuration).WithAzureAbsProvider();    // IAbsProvider
 ```
 
-`WithAzureAbsProvider` creates the container during registration if it does not exist. As with S3, validate size and extension in your code before `UploadAsync`.
+`WithAzureAbsProvider` creates the container during registration if it does not exist. Its `UploadAsync` applies `MaxFileSize` and `AllowedFileExtensions` when they are set, as in S3. `UploadAsync` of the local provider does not: validate size and extension in your code.
 
 ## DataAccess.MongoDB
 
