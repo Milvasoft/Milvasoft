@@ -53,6 +53,22 @@ Namespaces: `.Builder`, `.Abstract`, `.Concrete`, `.Concrete.Entity`, `.Concrete
 - `IMilvaTokenManager`: `string GenerateToken(DateTime? expired = null, string issuer = null, params Claim[] claims)`, `ClaimsPrincipal GetClaimsPrincipalIfValid(string token)` (null if invalid).
 - `IMilvaPasswordHasher`: `HashPassword`, `VerifyHashedPassword`.
 
+## Current user
+
+```csharp
+using Milvasoft.Identity.Accessor;   // ICurrentUser, CurrentUserOptions
+using Milvasoft.Identity.Builder;    // AddMilvaCurrentUser
+
+services.AddMilvaCurrentUser(o => o.UserIdClaimType = "sub");   // scoped ICurrentUser, no other identity registration needed
+
+var ownerId = currentUser.GetRequiredUserId<int>();
+```
+
+- `HttpContextCurrentUser` reads the claims of the authenticated identities of `HttpContext.User`; configure authentication yourself.
+- Without a request or an authenticated user: `IsAuthenticated` is false, `UserId` and `UserName` are null, `Roles` is empty. `IpAddress` is the connection address also for anonymous requests; headers are not read.
+- `GetRequiredUserId<TKey>()` throws `MilvaUserFriendlyException` (`UnauthorizedMessageKey`, `MilvaException.NotLoggedInUser`); the [exception handling middleware](middlewares.md) returns it as 401.
+- Defaults: `UserIdClaimType` = `ClaimTypes.NameIdentifier`, `RoleClaimType` = `ClaimTypes.Role`, `UserNameClaimType` = null (`Identity.Name`). `JwtBearer` maps `sub` to `NameIdentifier` unless `MapInboundClaims` is false.
+
 ## Example
 
 ```csharp

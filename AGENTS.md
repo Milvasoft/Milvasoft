@@ -16,7 +16,7 @@ Read the page in `docs/ai/` before using a package; it saves reading the source.
 | PostgreSQL bulk insert/update/delete | `DataAccess.EfCore.Bulk` | `MilvaBulkDbContext`, `BulkBaseRepository<TEntity,TContext>` | [bulk](docs/ai/dataaccess-efcore-bulk.md) |
 | Logging, caching, response metadata as attributes | `Interception` | `[Log]`, `[Cache]`, `IInterceptable` | [interception](docs/ai/interception.md) |
 | Transactions and no-lock as attributes | `Interception.Ef` | `[Transaction]`, `[WithNoLock]` | [interception-ef](docs/ai/interception-ef.md) |
-| Users, password hashing, JWT, user tokens | `Identity` | `IMilvaUserManager<TUser,TKey>`, `IMilvaTokenManager` | [identity](docs/ai/identity.md) |
+| Users, password hashing, JWT, user tokens, current user | `Identity` | `IMilvaUserManager<TUser,TKey>`, `IMilvaTokenManager`, `ICurrentUser` | [identity](docs/ai/identity.md) |
 | Redis cache | `Caching.Redis` | `IRedisAccessor` | [redis](docs/ai/caching-redis.md) |
 | In-process cache | `Caching.InMemory` | `IMemoryCacheAccessor` | [inmemory](docs/ai/caching-inmemory.md) |
 | Localized strings from `.resx` | `Localization.Resx` | `IMilvaLocalizer` | [resx](docs/ai/localization-resx.md) |
