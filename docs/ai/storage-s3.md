@@ -58,7 +58,7 @@ public static async Task<string> SaveAsync(IS3Provider storage, IFormFile file, 
 
 - `UploadAsync` applies `MaxFileSize` and `AllowedFileExtensions` (with the signatures registered through `StorageHelper.RegisterFileSignature`) only when they are set. Without them it accepts every file. Failures: `FileSizeTooBig`, `UnsupportedMediaType`.
 - `NoBufferUploadAsync` rejects every file when neither `AllowedFileExtensions` nor a signature is configured.
-- `NoBufferUploadAsync` stores the object at `filePath + extension`, but `FullPath` in the result is `filePath` without it. Use `filePath + result.FileExtension`. Send one file per request.
+- `NoBufferUploadAsync` stores the object at `filePath + extension`; `FullPath` in the result is that path, do not append `FileExtension` to it. Send one file per request.
 - `GeneratePreSignedUrl` creates an **upload** (`PUT`) URL. `expiresIn` is in minutes (1 to 10080).
 - Failures are mostly returned as `IsSuccess = false`, but S3 exceptions from upload and copy propagate.
 - `ClearBucketAsync` deletes every object in the bucket.

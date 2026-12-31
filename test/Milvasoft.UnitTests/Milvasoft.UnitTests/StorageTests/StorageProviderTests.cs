@@ -140,6 +140,24 @@ public class StorageProviderTests : IDisposable
     }
 
     [Fact]
+    public async Task LocalFileProvider_NoBufferUpload_FullPath_ShouldBeThePathOfTheStoredFile()
+    {
+        var provider = CreateLocalProvider(o => o.AllowedFileExtensions = [".txt"]);
+        var context = CreateMultipartContext("file", "original.TXT", "file content");
+
+        var result = await provider.NoBufferUploadAsync(context, "uploads/a", Ct);
+
+        result.FullPath.Should().Be("uploads/a.txt");
+        result.FileName.Should().Be("original.TXT");
+        result.FileExtension.Should().Be(".txt");
+
+        var download = await provider.DownloadAsync(result.FullPath, Ct);
+
+        download.IsSuccess.Should().BeTrue();
+        await download.Stream.DisposeAsync();
+    }
+
+    [Fact]
     public async Task LocalFileProvider_NoBufferUpload_WithDisallowedExtension_ShouldFail()
     {
         var provider = CreateLocalProvider(o => o.AllowedFileExtensions = [".png"]);

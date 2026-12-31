@@ -87,7 +87,7 @@ public abstract class StorageProviderBase(StorageProviderOptions storageProvider
     /// content to the given destination stream. The upload must be committed only after the callback completed.
     /// </param>
     /// <param name="cancellationToken"></param>
-    /// <returns>The result of the upload.</returns>
+    /// <returns>The result of the upload. <see cref="FileOperationResult.FullPath"/> is the path the file is stored at, including the extension.</returns>
     protected async Task<FileOperationResult> ReadMultipartFilesAsync(HttpContext context,
                                                                       string filePath,
                                                                       Func<string, string, Func<Stream, Task>, Task> uploadFileAsync,
@@ -152,7 +152,7 @@ public abstract class StorageProviderBase(StorageProviderOptions storageProvider
             }
         }
 
-        return FileOperationResult.Success(fullPath: filePath, fileName: fileName, fileExtension: extension);
+        return FileOperationResult.Success(fullPath: filePath + extension, fileName: fileName, fileExtension: extension);
     }
 
     /// <summary>
