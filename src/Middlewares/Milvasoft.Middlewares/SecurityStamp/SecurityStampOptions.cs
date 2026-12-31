@@ -28,4 +28,11 @@ public class SecurityStampOptions
     /// with the authentication scheme or the endpoint, not with a value the client can choose.
     /// </summary>
     public Func<HttpContext, bool> IsExempt { get; set; }
+
+    /// <summary>
+    /// Lets an exception of the store pass to the exception handling middleware instead of answering with 503 "SessionValidationUnavailable".
+    /// The request is rejected in both cases. Default is false. When enabled, the status code is the one the exception handling has for the
+    /// exception, 500 unless <c>ExceptionHandlingOptions.ExceptionResolver</c> maps it, so clients cannot tell a temporary failure from an error.
+    /// </summary>
+    public bool RethrowStoreExceptions { get; set; }
 }

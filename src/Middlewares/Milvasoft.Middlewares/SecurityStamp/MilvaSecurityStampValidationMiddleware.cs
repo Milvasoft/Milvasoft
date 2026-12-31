@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Milvasoft.Identity.Accessor;
@@ -13,8 +14,8 @@ namespace Milvasoft.Middlewares.SecurityStamp;
 /// </summary>
 /// <remarks>
 /// A request whose stamp is missing or not the current one, whose user is unknown or has no id is rejected with 401. When the current stamp
-/// cannot be read the request is rejected with 503. Requests without an authenticated user pass, authorization decides about them.
-/// The response is written by the exception handling middleware.
+/// cannot be read the request is rejected with 503, see <see cref="SecurityStampOptions.RethrowStoreExceptions"/>. Requests without an
+/// authenticated user pass, authorization decides about them. The response is written by the exception handling middleware.
 /// </remarks>
 /// <param name="next">Next middleware.</param>
 /// <param name="options">Options of the validation.</param>
@@ -36,15 +37,26 @@ public class MilvaSecurityStampValidationMiddleware(RequestDelegate next,
     /// <param name="currentUser">User of the request.</param>
     /// <param name="store">Current stamps.</param>
     /// <returns></returns>
-    public async Task InvokeAsync(HttpContext context, ICurrentUser currentUser, ISecurityStampStore store)
+    public Task InvokeAsync(HttpContext context, ICurrentUser currentUser, ISecurityStampStore store) => ValidateAndContinueAsync(context, currentUser, () => store);
+
+    /// <summary>
+    /// Validates the request with the services of the request. The store is only created when a stamp is compared, so requests without a user
+    /// do not need its dependencies, for example the database.
+    /// </summary>
+    internal Task InvokeWithRequestServicesAsync(HttpContext context)
+        => ValidateAndContinueAsync(context,
+                                    context.RequestServices.GetRequiredService<ICurrentUser>(),
+                                    context.RequestServices.GetRequiredService<ISecurityStampStore>);
+
+    private async Task ValidateAndContinueAsync(HttpContext context, ICurrentUser currentUser, Func<ISecurityStampStore> getStore)
     {
         if (currentUser.IsAuthenticated && _options.IsExempt?.Invoke(context) != true)
-            await ValidateAsync(context, currentUser, store);
+            await ValidateAsync(context, currentUser, getStore);
 
         await _next(context);
     }
 
-    private async Task ValidateAsync(HttpContext context, ICurrentUser currentUser, ISecurityStampStore store)
+    private async Task ValidateAsync(HttpContext context, ICurrentUser currentUser, Func<ISecurityStampStore> getStore)
     {
         var stamp = currentUser.FindClaimValue(_options.StampClaimType);
 
@@ -56,7 +68,7 @@ public class MilvaSecurityStampValidationMiddleware(RequestDelegate next,
         if (string.IsNullOrEmpty(stamp) || string.IsNullOrWhiteSpace(userId))
             context.Response.ThrowWithUnauthorized();
 
-        var currentStamp = await GetCurrentStampAsync(context, userId, store);
+        var currentStamp = await GetCurrentStampAsync(context, userId, getStore());
 
         if (string.IsNullOrEmpty(currentStamp) || !AreEqual(stamp, currentStamp))
             context.Response.ThrowWithUnauthorized();
@@ -68,7 +80,7 @@ public class MilvaSecurityStampValidationMiddleware(RequestDelegate next,
         {
             return await store.GetAsync(userId, context.RequestAborted);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException || !context.RequestAborted.IsCancellationRequested)
+        catch (Exception ex) when (!_options.RethrowStoreExceptions && (ex is not OperationCanceledException || !context.RequestAborted.IsCancellationRequested))
         {
             _logger.LogError(ex, "The current security stamp could not be read, the request is rejected.");
 

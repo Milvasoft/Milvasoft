@@ -323,10 +323,41 @@ await securityStampStore.InvalidateAsync(user.Id.ToString(), ct);   // ISecurity
 | `CacheDuration` | 30 seconds | `TimeSpan.Zero` reads the source for every request |
 | `RejectMissingStamp` | `true` | when off, tokens without the claim pass and cannot be revoked; for the time until old tokens have expired |
 | `IsExempt` | none | authenticated requests that are not checked, for example an API key scheme |
+| `RethrowStoreExceptions` | `false` | the exception of a failed store goes to the exception handling, which chooses the status code (500, or the one of `ExceptionResolver`); the request is still rejected |
+
+The store is only created for requests whose stamp is compared, not for anonymous ones.
 
 **The cache duration is the revocation delay on several servers.** The default cache is in the memory of each server. `InvalidateAsync` drops the stamp at once, but only on the server that runs it; the other servers accept a revoked token for up to `CacheDuration`. Use the Redis store, a shorter duration or `TimeSpan.Zero` when that is too long.
 
 A stamp that is being read while `InvalidateAsync` runs is not put in the cache, it is read again.
+
+### Own store, and the behaviour of the project template
+
+`AddMilvaSecurityStampValidationWithStore<TStore>()` uses the store of the application. It needs no `ISecurityStampSource`, replaces a store registered before and never adds the in-memory one. The store does its own caching; `CacheDuration` is not used.
+
+```csharp
+builder.Services.AddMilvaCurrentUser(o => o.UserIdClaimType = "uid");   // Milvasoft.Identity.Builder
+builder.Services.AddMilvaSecurityStampValidationWithStore<SecurityStampStore>(o =>
+{
+    o.StampClaimType = "sstamp";
+    o.RethrowStoreExceptions = true;   // a failed store is answered like any other exception, not with 503
+});
+
+app.UseAuthentication();
+app.UseMilvaSecurityStampValidation();   // the template has it before the authorization, which is enough with one authentication scheme
+app.UseAuthorization();
+
+// Milvasoft.Middlewares.SecurityStamp.ISecurityStampStore, in the store of the application
+public Task<string> GetAsync(string userId, CancellationToken cancellationToken = default)
+    => int.TryParse(userId, out var id) ? GetCurrentAsync(id, cancellationToken) : Task.FromResult<string>(null);   // null is answered with 401
+
+public async Task InvalidateAsync(string userId, CancellationToken cancellationToken = default)
+{
+    // Must throw when the old stamp may still be cached, otherwise revoked tokens are accepted unnoticed.
+    if (int.TryParse(userId, out var id) && !await TryRemoveCacheAsync(id))
+        throw new InvalidOperationException("The cached security stamp could not be removed.");
+}
+```
 
 Pitfalls:
 

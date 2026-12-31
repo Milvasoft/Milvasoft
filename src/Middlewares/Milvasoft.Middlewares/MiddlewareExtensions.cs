@@ -56,9 +56,11 @@ public static class MiddlewareExtensions
     {
         var registeredServices = builder.ApplicationServices.GetService<IServiceProviderIsService>();
 
-        if (registeredServices != null && !(registeredServices.IsService(typeof(ISecurityStampStore)) && registeredServices.IsService(typeof(ISecurityStampSource))))
+        // Only the stores of the packages need a source.
+        if (registeredServices != null && !(registeredServices.IsService(typeof(ISecurityStampStore))
+                                            && (registeredServices.IsService(typeof(ISecurityStampSource)) || registeredServices.IsService(typeof(OwnSecurityStampStoreMarker)))))
             throw new MilvaDeveloperException($"Please register the security stamp validation with {nameof(SecurityStampServiceCollectionExtensions.AddMilvaSecurityStampValidation)}.");
 
-        return builder.UseMiddleware<MilvaSecurityStampValidationMiddleware>();
+        return builder.Use(next => ActivatorUtilities.CreateInstance<MilvaSecurityStampValidationMiddleware>(builder.ApplicationServices, next).InvokeWithRequestServicesAsync);
     }
 }
