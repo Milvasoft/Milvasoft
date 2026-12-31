@@ -1,6 +1,6 @@
 # Milvasoft.Middlewares
 
-ASP.NET Core middlewares (exception handling, response time header) and HTTP helpers.
+ASP.NET Core middlewares (exception handling, response time header), HTTP helpers and health check endpoints.
 
 **Use** to return every error in the response envelope without leaking its details.
 **Do not use** `UseMilvaExceptionHandling` together with `UseExceptionHandler` for the same requests: pick one.
@@ -74,6 +74,35 @@ builder.Services.AddMilvaExceptionHandling(options =>
 | `httpContext.GetClientIpAddress()` | `Connection.RemoteIpAddress` (IPv4 mapped addresses as IPv4), or `null` |
 
 `GetClientIpAddress` reads no request header. Behind a proxy, configure `UseForwardedHeaders` with the trusted proxies; it sets the connection address.
+
+## Health checks
+
+```csharp
+using Milvasoft.Middlewares.HealthChecks;
+
+builder.Services.AddHealthChecks()
+       .AddMilvaReadinessCheck("database", (services, ct) => services.GetRequiredService<AppDbContext>().Database.CanConnectAsync(ct))
+       .AddMilvaReadinessCheck("redis", async (services, _) =>
+       {
+           await services.GetRequiredService<IRedisAccessor>().GetDatabase().PingAsync();
+           return true;
+       }, timeout: TimeSpan.FromSeconds(2));
+
+app.MapMilvaHealthChecks();   // GET /health/live and /health/ready
+```
+
+- Liveness runs no check. Readiness runs the checks tagged `ready`; your own `IHealthCheck`s need that tag (`AddCheck<MyCheck>("name", tags: ["ready"])`).
+- A probe is unhealthy when it returns false, throws or exceeds its timeout (5 s by default). It gets the services of its own scope. The package has no database or Redis dependency.
+- Body: `{"status":"Healthy","durationMs":12,"checks":{"database":{"status":"Healthy"}}}`. Exception messages and check data are never written.
+- Healthy 200, degraded and unhealthy 503.
+
+| `MilvaHealthCheckOptions` | Default |
+|---|---|
+| `LivenessPath`, `ReadinessPath` | `/health/live`, `/health/ready` |
+| `ReadinessTag` | `ready` |
+| `IncludeDescriptions` | `false`; descriptions of checks that threw are never written |
+| `AllowAnonymous` | `true`; turn off to call `RequireAuthorization()` on the returned group |
+| `DegradedStatusCode` | `503` |
 
 ## Logging
 
