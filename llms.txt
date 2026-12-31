@@ -8,6 +8,7 @@
 
 - [Components.Rest](docs/ai/components-rest.md): response envelope, list, filter, sort and paging requests.
 - [Components.CQRS](docs/ai/components-cqrs.md): command and query contracts on MediatR.
+- [Components.CQRS.Validation](docs/ai/components-cqrs-validation.md): FluentValidation errors in the response envelope.
 - [Core](docs/ai/core.md): exceptions, entity bases, helpers, lazy DI.
 - [Core.MultiLanguage](docs/ai/core-multilanguage.md): translated entities.
 - [DataAccess.EfCore](docs/ai/dataaccess-efcore.md): repositories, auditing, soft delete.

@@ -1,0 +1,18 @@
+name: Milvasoft.Components.CQRS.Validation Nuget Publish
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - 'src/Components/Milvasoft.Components.CQRS.Validation/**'
+      - '**/Directory.Build.props'
+
+permissions:
+  contents: read
+  id-token: write  # passed to nuget-publish.yml for NuGet trusted publishing
+
+jobs:
+  publish:
+    uses: ./.github/workflows/nuget-publish.yml
+    with:
+      project: src/Components/Milvasoft.Components.CQRS.Validation/Milvasoft.Components.CQRS.Validation.csproj

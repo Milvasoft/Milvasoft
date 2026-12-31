@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <None Remove="F:\MilvasoftHelper\Milvasoft\resources\milvalogo.png" />
+    <None Remove="F:\MilvasoftHelper\Milvasoft\resources\readme.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentValidation" Version="12.1.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Milvasoft.Components.CQRS\Milvasoft.Components.CQRS.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Update="AsyncFixer" Version="2.1.0" />
+  </ItemGroup>
+
+	<PropertyGroup>
+		<PackageId>Milvasoft.Components.CQRS.Validation</PackageId>
+		<Product>Milvasoft.Components.CQRS.Validation</Product>
+		<Description>FluentValidation pipeline behavior that returns validation errors in the Milvasoft response envelope.</Description>
+		<PackageTags>cqrs, validation, fluentvalidation, mediatr</PackageTags>
+	</PropertyGroup>
+
+</Project>

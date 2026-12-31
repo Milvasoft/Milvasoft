@@ -54,5 +54,5 @@ Deriving from the `ListRequest` record is the shortest way to satisfy `IListRequ
 
 ## Pitfalls
 
-- Validation is not included. Add your own `IPipelineBehavior` if you validate requests.
+- Validation is not included. Use [Components.CQRS.Validation](components-cqrs-validation.md) to validate requests with FluentValidation.
 - Do not upgrade MediatR past `12.5.0` in projects using this package.

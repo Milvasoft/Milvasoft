@@ -9,6 +9,7 @@ Read the page in `docs/ai/` before using a package; it saves reading the source.
 |---|---|---|---|
 | Response envelope, list/filter/sort/paging requests | `Components.Rest` | `Response<T>`, `ListResponse<T>`, `ListRequest` | [rest](docs/ai/components-rest.md) |
 | MediatR command and query contracts | `Components.CQRS` | `ICommand<T>`, `IQueryHandler<TQuery,T>` | [cqrs](docs/ai/components-cqrs.md) |
+| FluentValidation errors in the response envelope | `Components.CQRS.Validation` | `AddMilvaValidation()`, `ValidationBehaviorForResponse<TRequest,TResponse>` | [cqrs-validation](docs/ai/components-cqrs-validation.md) |
 | Exceptions, entity bases, helpers, lazy DI | `Core` | `MilvaUserFriendlyException`, `FullAuditableEntity<TKey>` | [core](docs/ai/core.md) |
 | Translated entities | `Core.MultiLanguage` | `HasTranslationEntity<T>`, `IMultiLanguageManager` | [multilanguage](docs/ai/core-multilanguage.md) |
 | EF Core repositories, auditing, soft delete | `DataAccess.EfCore` | `MilvaDbContext`, `BaseRepository<TEntity,TContext>` | [efcore](docs/ai/dataaccess-efcore.md) |
