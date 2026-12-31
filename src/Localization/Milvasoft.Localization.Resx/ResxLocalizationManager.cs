@@ -102,11 +102,9 @@ public class ResxLocalizationManager<TResource>(IStringLocalizer<TResource> stri
     /// <returns></returns>
     public async Task SetAsync(string key, string value, string culture)
     {
-        var cultureSwitcher = new CultureSwitcher(culture);
+        using var cultureSwitcher = new CultureSwitcher(culture);
 
         await SetAsync(key, value);
-
-        cultureSwitcher.Dispose();
     }
 
     /// <summary>
@@ -129,11 +127,9 @@ public class ResxLocalizationManager<TResource>(IStringLocalizer<TResource> stri
     /// <param name="culture"></param>
     public void Set(string key, string value, string culture)
     {
-        var cultureSwitcher = new CultureSwitcher(culture);
+        using var cultureSwitcher = new CultureSwitcher(culture);
 
         Set(key, value);
-
-        cultureSwitcher.Dispose();
     }
 
     /// <summary>
@@ -161,11 +157,9 @@ public class ResxLocalizationManager<TResource>(IStringLocalizer<TResource> stri
     /// <returns></returns>
     public async Task RemoveAsync(string key, string culture)
     {
-        var cultureSwitcher = new CultureSwitcher(culture);
+        using var cultureSwitcher = new CultureSwitcher(culture);
 
         await RemoveAsync(key);
-
-        cultureSwitcher.Dispose();
     }
 
     /// <summary>
@@ -186,11 +180,9 @@ public class ResxLocalizationManager<TResource>(IStringLocalizer<TResource> stri
     /// <param name="culture"></param>
     public void Remove(string key, string culture)
     {
-        var cultureSwitcher = new CultureSwitcher(culture);
+        using var cultureSwitcher = new CultureSwitcher(culture);
 
         Remove(key);
-
-        cultureSwitcher.Dispose();
     }
 
     #endregion

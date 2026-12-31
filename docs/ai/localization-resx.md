@@ -56,4 +56,4 @@ public static string Greeting(IMilvaLocalizer localizer, string name)
 - The language is `CultureInfo.CurrentUICulture`; set up request localization.
 - Values are cached in memory for 10 minutes.
 - When binding configuration, the `Milvasoft:Localization:Resx` section must exist (`MilvaDeveloperException` otherwise), and `ResourcesPath` is not read from it.
-- `Set` and `Remove` edit the `.resx` files on disk under `ResourcesFolderPath`; they are not for production data.
+- `Set` and `Remove` edit the `.resx` files on disk under `ResourcesFolderPath`; they are not for production data. The overloads with a culture switch the current culture only for the call, also when it throws.

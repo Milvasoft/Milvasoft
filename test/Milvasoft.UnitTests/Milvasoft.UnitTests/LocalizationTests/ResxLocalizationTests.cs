@@ -1,10 +1,13 @@
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Localization;
 using Milvasoft.Core.Abstractions.Localization;
 using Milvasoft.Core.Exceptions;
 using Milvasoft.Localization.Builder;
 using Milvasoft.Localization.Resx;
+using Moq;
+using System.Globalization;
 
 namespace Milvasoft.UnitTests.LocalizationTests;
 
@@ -40,5 +43,55 @@ public class ResxLocalizationTests
         // Assert
         using var provider = services.BuildServiceProvider();
         provider.GetRequiredService<ILocalizationOptions>().Should().BeOfType<ResxLocalizationOptions>().Which.KeyFormat.Should().Be("App.{0}");
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ResxLocalizationManager_WhenAnOperationWithCultureThrows_ShouldRestoreCultures(bool set)
+    {
+        // Arrange
+        var originalCulture = CultureInfo.CurrentCulture;
+        var originalUICulture = CultureInfo.CurrentUICulture;
+
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+            CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo("tr-TR");
+
+            var manager = new ResxLocalizationManager<ResxTestResource>(new Mock<IStringLocalizer<ResxTestResource>>().Object, new ResxLocalizationOptions());
+
+            // Act. A null key is rejected after the culture was switched.
+            Action act = set ? () => manager.Set(null, "value", "en-US") : () => manager.Remove(null, "en-US");
+
+            // Assert
+            act.Should().Throw<ArgumentNullException>();
+            CultureInfo.CurrentCulture.Name.Should().Be("tr-TR");
+            CultureInfo.CurrentUICulture.Name.Should().Be("tr-TR");
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+            CultureInfo.CurrentUICulture = originalUICulture;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ResxLocalizationManager_WhenAnAsyncOperationWithCultureThrows_ShouldNotChangeCulturesOfTheCaller(bool set)
+    {
+        // Arrange
+        var culture = CultureInfo.CurrentCulture;
+        var uiCulture = CultureInfo.CurrentUICulture;
+        var manager = new ResxLocalizationManager<ResxTestResource>(new Mock<IStringLocalizer<ResxTestResource>>().Object, new ResxLocalizationOptions());
+
+        // Act
+        Func<Task> act = set ? () => manager.SetAsync(null, "value", "de-DE") : () => manager.RemoveAsync(null, "de-DE");
+
+        // Assert
+        await act.Should().ThrowAsync<ArgumentNullException>();
+        CultureInfo.CurrentCulture.Should().Be(culture);
+        CultureInfo.CurrentUICulture.Should().Be(uiCulture);
     }
 }
