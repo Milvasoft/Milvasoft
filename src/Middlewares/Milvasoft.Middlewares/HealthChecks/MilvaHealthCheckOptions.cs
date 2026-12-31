@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace Milvasoft.Middlewares.HealthChecks;
 
@@ -42,4 +43,21 @@ public class MilvaHealthCheckOptions
     /// Status code of the readiness endpoint when a check is degraded.
     /// </summary>
     public int DegradedStatusCode { get; set; } = StatusCodes.Status503ServiceUnavailable;
+
+    /// <summary>
+    /// Writes the body of the liveness endpoint instead of the default one, for example a fixed text a load balancer expects.
+    /// The status code is already set. When null, the default body is written.
+    /// </summary>
+    public Func<HttpContext, HealthReport, Task> LivenessResponseWriter { get; set; }
+
+    /// <summary>
+    /// Writes the body of the readiness endpoint instead of the default one. The status code is already set. When null, the default body is
+    /// written.
+    /// </summary>
+    /// <remarks>
+    /// The writer decides what callers see, <see cref="IncludeDescriptions"/> is not applied. The report also holds the exceptions and the
+    /// data of the checks, and the description of a check that threw is the message of its exception: they can contain host names and
+    /// connection details. Do not write them to an endpoint that <see cref="AllowAnonymous"/> opens to everybody.
+    /// </remarks>
+    public Func<HttpContext, HealthReport, Task> ReadinessResponseWriter { get; set; }
 }

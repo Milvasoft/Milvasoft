@@ -2,6 +2,7 @@ using FluentAssertions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -147,11 +148,45 @@ public class MilvaHealthCheckExtensionsTests
         endpoints.Should().OnlyContain(e => e.Metadata.Any(m => m is IAllowAnonymous) == allowAnonymous);
     }
 
-    private static async Task<(HttpStatusCode Status, JsonElement Body)> GetAsync(string path,
-                                                                                  Action<IHealthChecksBuilder> checks,
-                                                                                  Action<MilvaHealthCheckOptions> configure = null)
+    [Theory]
+    [InlineData("GET", "/api/v1.0/healthcheck", true, HttpStatusCode.OK, "Ok")]
+    [InlineData("GET", "/api/v1.0/healthcheck", false, HttpStatusCode.OK, "Ok")]
+    [InlineData("GET", "/api/v1.0/healthcheck/ready", true, HttpStatusCode.OK, """{"status":"Healthy","checks":{"redis":{"status":"Healthy","description":"PING 1 ms"}}}""")]
+    [InlineData("GET", "/api/v1.0/healthcheck/ready", false, HttpStatusCode.ServiceUnavailable, """{"status":"Unhealthy","checks":{"redis":{"status":"Unhealthy","description":"The Redis check failed."}}}""")]
+    [InlineData("GET", "/health/ready", true, HttpStatusCode.NotFound, "")]
+    [InlineData("POST", "/api/v1.0/healthcheck", true, HttpStatusCode.MethodNotAllowed, "")]
+    public async Task MapMilvaHealthChecks_OnAVersionedGroupWithResponseWriters_ShouldUseTheirPathsAndBodies(string method, string path, bool isUp, HttpStatusCode expectedStatus, string expectedBody)
     {
+        // Arrange
         var cancellationToken = TestContext.Current.CancellationToken;
+        await using var app = await StartAsync(checks => checks.AddCheck("redis",
+                                                                         () => isUp ? HealthCheckResult.Healthy("PING 1 ms")
+                                                                                    : HealthCheckResult.Unhealthy("The Redis check failed.", new InvalidOperationException("secret-host")),
+                                                                         tags: ["ready"]),
+                                               endpoints => endpoints.MapGroup("api/v{version}").MapMilvaHealthChecks(o =>
+                                               {
+                                                   o.LivenessPath = "healthcheck";
+                                                   o.ReadinessPath = "healthcheck/ready";
+                                                   o.LivenessResponseWriter = (context, _) => context.Response.WriteAsync("Ok");
+                                                   o.ReadinessResponseWriter = (context, report) => context.Response.WriteAsJsonAsync(new
+                                                   {
+                                                       Status = report.Status.ToString(),
+                                                       Checks = report.Entries.ToDictionary(e => e.Key, e => new { Status = e.Value.Status.ToString(), e.Value.Description })
+                                                   });
+                                               }).WithMetadata(new HttpMethodMetadata(["GET"])));
+        using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
+        using var request = new HttpRequestMessage(new HttpMethod(method), path);
+
+        // Act
+        using var response = await client.SendAsync(request, cancellationToken);
+
+        // Assert
+        response.StatusCode.Should().Be(expectedStatus);
+        (await response.Content.ReadAsStringAsync(cancellationToken)).Should().Be(expectedBody);
+    }
+
+    private static async Task<WebApplication> StartAsync(Action<IHealthChecksBuilder> checks, Action<IEndpointRouteBuilder> map)
+    {
         var builder = WebApplication.CreateEmptyBuilder(new WebApplicationOptions());
 
         builder.WebHost.UseKestrelCore().UseUrls("http://127.0.0.1:0");
@@ -160,11 +195,22 @@ public class MilvaHealthCheckExtensionsTests
         builder.Services.AddScoped<Dependency>();
         checks(builder.Services.AddHealthChecks());
 
-        await using var app = builder.Build();
+        var app = builder.Build();
 
-        app.MapMilvaHealthChecks(configure);
+        map(app);
 
-        await app.StartAsync(cancellationToken);
+        await app.StartAsync(TestContext.Current.CancellationToken);
+
+        return app;
+    }
+
+    private static async Task<(HttpStatusCode Status, JsonElement Body)> GetAsync(string path,
+                                                                                  Action<IHealthChecksBuilder> checks,
+                                                                                  Action<MilvaHealthCheckOptions> configure = null)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+
+        await using var app = await StartAsync(checks, endpoints => endpoints.MapMilvaHealthChecks(configure));
 
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.First()) };
         using var response = await client.GetAsync(path, cancellationToken);

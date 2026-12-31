@@ -42,9 +42,9 @@ public static class MilvaHealthCheckExtensions
 
     /// <summary>
     /// Maps the liveness and readiness endpoints. Requires <c>services.AddHealthChecks()</c>. The response holds the status and duration
-    /// and the status of each check, never exception messages or check data.
+    /// and the status of each check, never exception messages or check data, unless a response writer is set in the options.
     /// </summary>
-    /// <param name="endpoints">Endpoint route builder.</param>
+    /// <param name="endpoints">Endpoint route builder. A route group adds its prefix to both paths, for example a versioned one.</param>
     /// <param name="configure">Sets the options. When null, the defaults are used.</param>
     /// <returns>The group of the two endpoints, for conventions such as rate limiting or a required host.</returns>
     public static RouteGroupBuilder MapMilvaHealthChecks(this IEndpointRouteBuilder endpoints, Action<MilvaHealthCheckOptions> configure = null)
@@ -55,8 +55,8 @@ public static class MilvaHealthCheckExtensions
 
         var group = endpoints.MapGroup(string.Empty);
 
-        group.MapHealthChecks(options.LivenessPath, CreateOptions(options, _ => false));
-        group.MapHealthChecks(options.ReadinessPath, CreateOptions(options, check => check.Tags.Contains(options.ReadinessTag)));
+        group.MapHealthChecks(options.LivenessPath, CreateOptions(options, _ => false, options.LivenessResponseWriter));
+        group.MapHealthChecks(options.ReadinessPath, CreateOptions(options, check => check.Tags.Contains(options.ReadinessTag), options.ReadinessResponseWriter));
 
         if (options.AllowAnonymous)
             group.AllowAnonymous();
@@ -64,7 +64,9 @@ public static class MilvaHealthCheckExtensions
         return group;
     }
 
-    private static HealthCheckOptions CreateOptions(MilvaHealthCheckOptions options, Func<HealthCheckRegistration, bool> predicate) => new()
+    private static HealthCheckOptions CreateOptions(MilvaHealthCheckOptions options,
+                                                    Func<HealthCheckRegistration, bool> predicate,
+                                                    Func<HttpContext, HealthReport, Task> responseWriter) => new()
     {
         Predicate = predicate,
         ResultStatusCodes =
@@ -73,7 +75,7 @@ public static class MilvaHealthCheckExtensions
             [HealthStatus.Degraded] = options.DegradedStatusCode,
             [HealthStatus.Unhealthy] = StatusCodes.Status503ServiceUnavailable
         },
-        ResponseWriter = (context, report) => WriteAsync(context, report, options)
+        ResponseWriter = responseWriter ?? ((context, report) => WriteAsync(context, report, options))
     };
 
     private static Task WriteAsync(HttpContext context, HealthReport report, MilvaHealthCheckOptions options)

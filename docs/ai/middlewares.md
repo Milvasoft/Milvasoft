@@ -312,6 +312,29 @@ app.MapMilvaHealthChecks();   // GET /health/live and /health/ready
 | `IncludeDescriptions` | `false`; descriptions of checks that threw are never written |
 | `AllowAnonymous` | `true`; turn off to call `RequireAuthorization()` on the returned group |
 | `DegradedStatusCode` | `503` |
+| `LivenessResponseWriter`, `ReadinessResponseWriter` | none; `Func<HttpContext, HealthReport, Task>` writes the body instead of the default one |
+
+A response writer decides what callers see: `IncludeDescriptions` is not applied and the report contains exceptions and check data. Do not write those to an anonymous endpoint.
+
+To get the endpoints of the project template, call it on a route group with the version:
+
+```csharp
+app.MapGroup("api/v1.0").MapMilvaHealthChecks(options =>
+{
+    options.LivenessPath = "healthcheck";
+    options.ReadinessPath = "healthcheck/ready";
+    options.LivenessResponseWriter = (context, _) => context.Response.WriteAsync("Ok");
+    options.ReadinessResponseWriter = (context, report) => context.Response.WriteAsJsonAsync(new
+    {
+        Status = report.Status.ToString(),
+        DurationMs = (long)report.TotalDuration.TotalMilliseconds,
+        Checks = report.Entries.ToDictionary(e => e.Key, e => new { Status = e.Value.Status.ToString(), e.Value.Description })
+    });
+})
+.WithMetadata(new HttpMethodMetadata(["GET"]));   // health endpoints answer every method otherwise
+```
+
+The checks must catch their exceptions and return a safe description. The description of a check that throws is the message of the exception.
 
 ## Logging
 
