@@ -1,6 +1,6 @@
 # Milvasoft.Middlewares
 
-ASP.NET Core middlewares: exception handling and response time header.
+ASP.NET Core middlewares (exception handling, response time header) and HTTP helpers.
 
 **Use** to return every error in the response envelope without leaking its details.
 **Do not use** `UseMilvaExceptionHandling` together with `UseExceptionHandler` for the same requests: pick one.
@@ -60,6 +60,20 @@ builder.Services.AddMilvaExceptionHandling(options =>
         : null;
 });
 ```
+
+## HTTP helpers
+
+`using Milvasoft.Middlewares.Http;`
+
+| Member | Behavior |
+|---|---|
+| `response.ThrowWithUnauthorized(messageKey = null)` | sets 401 and throws `MilvaUserFriendlyException`; the body is written by the exception handling middleware |
+| `response.ThrowWithForbidden(messageKey = null)` | the same with 403 |
+| `response.ThrowWithSessionTimeout(messageKey = null)` | the same with 419 |
+| `httpContext.GetTokenFromHeader(scheme = "Bearer")` | token of the `Authorization` header of that scheme, otherwise `null`; also on `IHttpContextAccessor` |
+| `httpContext.GetClientIpAddress()` | `Connection.RemoteIpAddress` (IPv4 mapped addresses as IPv4), or `null` |
+
+`GetClientIpAddress` reads no request header. Behind a proxy, configure `UseForwardedHeaders` with the trusted proxies; it sets the connection address.
 
 ## Logging
 
