@@ -98,6 +98,44 @@ public class OpenApiAndSwaggerComponentTests
         schema.Description.Should().Contain($"{ulong.MaxValue} = All");
     }
 
+    [Theory]
+    [InlineData(typeof(Status), new[] { "1 -> Active", "2 -> Passive" })]
+    [InlineData(typeof(Status?), new[] { "1 -> Active", "2 -> Passive" })]
+    [InlineData(typeof(BigFlags?), new[] { "0 -> None", "18446744073709551615 -> All" })]
+    public async Task NullableEnumSchemaTransformer_AfterTheEnumTransformer_ShouldListTheValuesAsTexts(Type type, string[] expected)
+    {
+        // Arrange
+        var schema = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32" };
+        await new EnumSchemaTransformer().TransformAsync(schema, CreateSchemaContext(type), TestContext.Current.CancellationToken);
+
+        // Act
+        await new NullableEnumSchemaTransformer().TransformAsync(schema, CreateSchemaContext(type), TestContext.Current.CancellationToken);
+
+        // Assert
+        schema.Type.Should().Be(JsonSchemaType.String);
+        schema.Format.Should().BeNull();
+        schema.Enum.Select(value => value.GetValue<string>()).Should().Equal(expected);
+    }
+
+    [Fact]
+    public async Task NullableEnumSchemaTransformer_WithValuesOrAnotherType_ShouldNotChangeTheSchema()
+    {
+        // Arrange
+        var enumSchema = new OpenApiSchema { Type = JsonSchemaType.Integer, Enum = [1, 2] };
+        var numberSchema = new OpenApiSchema { Type = JsonSchemaType.Integer, Format = "int32" };
+
+        // Act
+        await new NullableEnumSchemaTransformer().TransformAsync(enumSchema, CreateSchemaContext(typeof(Status?)), TestContext.Current.CancellationToken);
+        await new NullableEnumSchemaTransformer().TransformAsync(numberSchema, CreateSchemaContext(typeof(int?)), TestContext.Current.CancellationToken);
+
+        // Assert
+        enumSchema.Type.Should().Be(JsonSchemaType.Integer);
+        enumSchema.Enum.Should().HaveCount(2);
+        numberSchema.Type.Should().Be(JsonSchemaType.Integer);
+        numberSchema.Format.Should().Be("int32");
+        numberSchema.Enum.Should().BeNullOrEmpty();
+    }
+
     [Fact]
     public async Task XmlCommentsTransformer_WithoutXmlDocumentationService_ShouldDoNothing()
     {

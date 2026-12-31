@@ -36,6 +36,22 @@ app.MapOpenApi();
 
 The individual transformers are public in `.DocumentTransformers`, `.OperationTransformers` and `.SchemaTransformers` if you only need some.
 
+## Enum values as texts
+
+`NullableEnumSchemaTransformer` is not added by default. It gives enum and nullable enum schemas without values a list like `"1 -> Active"`. To get the document of the project template, add it after the others:
+
+```csharp
+using Milvasoft.Components.OpenApi.SchemaTransformers;
+
+services.AddOpenApi("v1", options =>
+{
+    options.AddMilvaTransformers();
+    options.AddSchemaTransformer<NullableEnumSchemaTransformer>();
+});
+```
+
+The schema says string then, while the API still reads and writes numbers. Leave it out when clients are generated from the document and send the values as they are typed.
+
 ## Example
 
 ```csharp

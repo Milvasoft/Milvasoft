@@ -182,6 +182,34 @@ public class OpenApiTransformersTests
 
     #endregion
 
+    #region Enums
+
+    [Fact]
+    public async Task AddMilvaTransformers_WithNullableEnum_ShouldKeepTheNumberSchema()
+    {
+        // Act
+        var document = await GetDocumentAsync(options => options.AddMilvaTransformers());
+
+        // Assert
+        var schema = GetSchema(document, nameof(TransformerStatus));
+        schema["type"].GetValue<string>().Should().Be("integer");
+        schema["enum"].Should().BeNull();
+    }
+
+    [Fact]
+    public async Task NullableEnumSchemaTransformer_AfterTheMilvaTransformers_ShouldListTheValuesOfANullableEnum()
+    {
+        // Act
+        var document = await GetDocumentAsync(options => options.AddMilvaTransformers().AddSchemaTransformer<NullableEnumSchemaTransformer>());
+
+        // Assert
+        var schema = GetSchema(document, nameof(TransformerStatus));
+        schema["type"].GetValue<string>().Should().Be("string");
+        schema["enum"].AsArray().Select(v => v.GetValue<string>()).Should().Equal("1 -> Active", "2 -> Passive");
+    }
+
+    #endregion
+
     #region Setup
 
     public record TransformerListRequest : ListRequest
@@ -192,6 +220,13 @@ public class OpenApiTransformersTests
     public class TransformerOtherRequest
     {
         public string Name { get; set; }
+        public TransformerStatus? Status { get; set; }
+    }
+
+    public enum TransformerStatus
+    {
+        Active = 1,
+        Passive = 2,
     }
 
     [ApiController]
