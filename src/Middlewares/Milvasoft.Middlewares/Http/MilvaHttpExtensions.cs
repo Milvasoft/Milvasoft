@@ -68,6 +68,42 @@ public static class MilvaHttpExtensions
         => httpContextAccessor?.HttpContext.GetTokenFromHeader(scheme);
 
     /// <summary>
+    /// Returns the token of the <c>Authorization</c> header, on request also when the client sent it without a scheme.
+    /// </summary>
+    /// <param name="httpContext">Context of the request.</param>
+    /// <param name="allowMissingScheme">
+    /// Accepts a header that is only the token, <c>Authorization: abc</c>. The scheme is then not checked, so the value can be any
+    /// credential a client put there. Validate it before it is trusted. A header of another scheme is still not accepted.
+    /// </param>
+    /// <param name="scheme">Expected authentication scheme, compared case insensitively.</param>
+    /// <returns>The token, or null when the header is missing, empty or of another scheme.</returns>
+    public static string GetTokenFromHeader(this HttpContext httpContext, bool allowMissingScheme, string scheme = "Bearer")
+    {
+        var token = httpContext.GetTokenFromHeader(scheme);
+
+        if (token != null || !allowMissingScheme)
+            return token;
+
+        var header = httpContext?.Request.Headers.Authorization.FirstOrDefault()?.Trim();
+
+        // A value with a space is a scheme and its credentials.
+        return string.IsNullOrEmpty(header) || header.Contains(' ') || header.Equals(scheme, StringComparison.OrdinalIgnoreCase) ? null : header;
+    }
+
+    /// <summary>
+    /// Returns the token of the <c>Authorization</c> header of the current request, on request also when the client sent it without a scheme.
+    /// </summary>
+    /// <param name="httpContextAccessor">Accessor of the current request.</param>
+    /// <param name="allowMissingScheme">
+    /// Accepts a header that is only the token, <c>Authorization: abc</c>. The scheme is then not checked, so the value can be any
+    /// credential a client put there. Validate it before it is trusted. A header of another scheme is still not accepted.
+    /// </param>
+    /// <param name="scheme">Expected authentication scheme, compared case insensitively.</param>
+    /// <returns>The token, or null when there is no request or the header is missing, empty or of another scheme.</returns>
+    public static string GetTokenFromHeader(this IHttpContextAccessor httpContextAccessor, bool allowMissingScheme, string scheme = "Bearer")
+        => httpContextAccessor?.HttpContext.GetTokenFromHeader(allowMissingScheme, scheme);
+
+    /// <summary>
     /// Returns the address of the connection, <see cref="ConnectionInfo.RemoteIpAddress"/>.
     /// </summary>
     /// <remarks>
@@ -85,6 +121,19 @@ public static class MilvaHttpExtensions
 
         return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
     }
+
+    /// <summary>
+    /// Returns the address of the connection, on request always in IPv4 form. See <see cref="GetClientIpAddress(HttpContext)"/>.
+    /// </summary>
+    /// <param name="httpContext">Context of the request.</param>
+    /// <param name="alwaysMapToIPv4">
+    /// Converts every IPv6 address to IPv4, for columns and formats that only hold IPv4. Only the last 32 bits of a real IPv6 address are
+    /// kept (<c>::1</c> becomes <c>0.0.0.1</c>), so different clients can get the same text and the client cannot be found from it.
+    /// Do not use the result for access decisions.
+    /// </param>
+    /// <returns>The address. Null when the connection has no address.</returns>
+    public static string GetClientIpAddress(this HttpContext httpContext, bool alwaysMapToIPv4)
+        => alwaysMapToIPv4 ? httpContext?.Connection.RemoteIpAddress?.MapToIPv4().ToString() : httpContext.GetClientIpAddress();
 
     [DoesNotReturn]
     internal static void Throw(this HttpResponse response, int statusCode, string messageKey, Exception innerException = null)

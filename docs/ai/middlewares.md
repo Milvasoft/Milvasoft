@@ -276,7 +276,11 @@ Pitfalls:
 | `response.ThrowWithForbidden(messageKey = null)` | the same with 403 |
 | `response.ThrowWithSessionTimeout(messageKey = null)` | the same with 419 |
 | `httpContext.GetTokenFromHeader(scheme = "Bearer")` | token of the `Authorization` header of that scheme, otherwise `null`; also on `IHttpContextAccessor` |
+| `httpContext.GetTokenFromHeader(allowMissingScheme: true)` | also accepts a header that is only the token; other schemes still return `null`. The value can be any credential, validate it |
 | `httpContext.GetClientIpAddress()` | `Connection.RemoteIpAddress` (IPv4 mapped addresses as IPv4), or `null` |
+| `httpContext.GetClientIpAddress(alwaysMapToIPv4: true)` | every address in IPv4 form (`::1` is `0.0.0.1`); different IPv6 clients can get the same text |
+
+The last form of both helpers is the behaviour of the project template.
 
 `GetClientIpAddress` reads no request header. Behind a proxy, configure `UseForwardedHeaders` with the trusted proxies; it sets the connection address.
 

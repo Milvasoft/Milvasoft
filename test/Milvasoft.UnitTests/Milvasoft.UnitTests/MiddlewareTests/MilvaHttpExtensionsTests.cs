@@ -143,6 +143,46 @@ public class MilvaHttpExtensionsTests
         context.GetClientIpAddress().Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData("abc.def.ghi", true, "abc.def.ghi")]
+    [InlineData("abc.def.ghi", false, null)]
+    [InlineData("Bearer abc", true, "abc")]
+    [InlineData("Bearer abc", false, "abc")]
+    [InlineData("Basic dXNlcjpwYXNz", true, null)]
+    [InlineData("Bearer", true, null)]
+    [InlineData("", true, null)]
+    [InlineData(null, true, null)]
+    public void GetTokenFromHeader_WithAllowMissingScheme_ShouldAcceptOnlyABareToken(string header, bool allowMissingScheme, string expected)
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+
+        if (header != null)
+            context.Request.Headers.Authorization = header;
+
+        var accessor = new HttpContextAccessor { HttpContext = context };
+
+        // Act & Assert
+        context.GetTokenFromHeader(allowMissingScheme).Should().Be(expected);
+        accessor.GetTokenFromHeader(allowMissingScheme).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("203.0.113.7", true, "203.0.113.7")]
+    [InlineData("::ffff:203.0.113.7", true, "203.0.113.7")]
+    [InlineData("::1", true, "0.0.0.1")]
+    [InlineData("::1", false, "::1")]
+    [InlineData(null, true, null)]
+    public void GetClientIpAddress_WithAlwaysMapToIPv4_ShouldReturnTheIPv4Form(string remote, bool alwaysMapToIPv4, string expected)
+    {
+        // Arrange
+        var context = new DefaultHttpContext();
+        context.Connection.RemoteIpAddress = remote == null ? null : IPAddress.Parse(remote);
+
+        // Act & Assert
+        context.GetClientIpAddress(alwaysMapToIPv4).Should().Be(expected);
+    }
+
     private static void Throw(HttpResponse response, int statusCode, string messageKey)
     {
         switch (statusCode)
