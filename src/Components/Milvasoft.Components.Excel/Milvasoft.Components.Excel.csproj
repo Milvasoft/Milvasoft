@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <None Remove="F:\MilvasoftHelper\Milvasoft\resources\milvalogo.png" />
+    <None Remove="F:\MilvasoftHelper\Milvasoft\resources\readme.md" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" Version="0.105.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Milvasoft.Components.Rest\Milvasoft.Components.Rest.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Update="AsyncFixer" Version="2.1.0" />
+  </ItemGroup>
+
+	<PropertyGroup>
+		<PackageId>Milvasoft.Components.Excel</PackageId>
+		<Product>Milvasoft.Components.Excel</Product>
+		<Description>Exports lists and Milvasoft list responses to xlsx.</Description>
+		<PackageTags>excel, xlsx, export, closedxml</PackageTags>
+	</PropertyGroup>
+
+</Project>

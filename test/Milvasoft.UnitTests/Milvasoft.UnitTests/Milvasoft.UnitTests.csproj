@@ -50,6 +50,7 @@
 	<ItemGroup>
 		<ProjectReference Include="..\..\..\src\Milvasoft.Helpers\Milvasoft.Helpers.csproj" />
 		<ProjectReference Include="..\..\..\src\Components\Milvasoft.Components.CQRS.Validation\Milvasoft.Components.CQRS.Validation.csproj" />
+		<ProjectReference Include="..\..\..\src\Components\Milvasoft.Components.Excel\Milvasoft.Components.Excel.csproj" />
 		<ProjectReference Include="..\..\..\src\Notification\Milvasoft.Notification.Mail.Smtp\Milvasoft.Notification.Mail.Smtp.csproj" />
 		<ProjectReference Include="..\..\..\src\Notification\Milvasoft.Notification.Push.Expo\Milvasoft.Notification.Push.Expo.csproj" />
 	</ItemGroup>
