@@ -295,6 +295,10 @@ public class S3Provider(IAmazonS3 client, StorageProviderOptions options) : Stor
             }
         };
 
+        // The SDK signs https URLs by default, which an S3 compatible service on plain http cannot answer.
+        if (_s3Configuration.ServiceUrl?.StartsWith("http://", StringComparison.OrdinalIgnoreCase) == true)
+            request.Protocol = Protocol.HTTP;
+
         // Signing the length pins the upload to exactly this many bytes.
         if (contentLength.HasValue)
             request.Headers.ContentLength = contentLength.Value;

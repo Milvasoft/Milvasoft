@@ -24,4 +24,11 @@ public class AwsS3Configuration
     /// Bucket region. 
     /// </summary>
     public string Region { get; set; }
+
+    /// <summary>
+    /// Address of an S3 compatible service, for example <c>http://127.0.0.1:9000</c>. Leave it empty for AWS.
+    /// When set, the bucket is addressed in the path (<c>{ServiceUrl}/{BucketName}/{key}</c>), <see cref="Region"/> is only used
+    /// to sign the requests, and pre-signed URLs keep the scheme of this address.
+    /// </summary>
+    public string ServiceUrl { get; set; }
 }

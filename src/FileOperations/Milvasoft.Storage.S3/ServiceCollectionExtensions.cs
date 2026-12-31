@@ -24,14 +24,28 @@ public static class ServiceCollectionExtensions
     {
         var s3Configuration = builder.StorageProviderOptions.AwsS3 ?? throw new MilvaDeveloperException("S3ConfigurationMissing");
 
-        var awsOptions = new AWSOptions
-        {
-            Credentials = new BasicAWSCredentials(s3Configuration.AccessKey, s3Configuration.SecretKey),
-            Region = RegionEndpoint.GetBySystemName(s3Configuration.Region)
-        };
+        var credentials = new BasicAWSCredentials(s3Configuration.AccessKey, s3Configuration.SecretKey);
 
         builder.Services.AddSingleton(builder.StorageProviderOptions.AwsS3);
-        builder.Services.AddAWSService<IAmazonS3>(awsOptions);
+
+        if (string.IsNullOrWhiteSpace(s3Configuration.ServiceUrl))
+        {
+            builder.Services.AddAWSService<IAmazonS3>(new AWSOptions
+            {
+                Credentials = credentials,
+                Region = RegionEndpoint.GetBySystemName(s3Configuration.Region)
+            });
+        }
+        else
+        {
+            builder.Services.AddSingleton<IAmazonS3>(_ => new AmazonS3Client(credentials, new AmazonS3Config
+            {
+                ServiceURL = s3Configuration.ServiceUrl,
+                AuthenticationRegion = s3Configuration.Region,
+                ForcePathStyle = true
+            }));
+        }
+
         builder.Services.AddScoped<IStorageProvider, S3Provider>();
         builder.Services.AddScoped<IS3Provider, S3Provider>();
 

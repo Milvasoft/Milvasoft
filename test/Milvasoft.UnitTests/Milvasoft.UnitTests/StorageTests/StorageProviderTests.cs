@@ -4,10 +4,13 @@ using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using FluentAssertions;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Milvasoft.Core.Utils.Constants;
 using Milvasoft.Storage;
 using Milvasoft.Storage.Abs.AzureAbs;
 using Milvasoft.Storage.Abstract;
+using Milvasoft.Storage.Builder;
 using Milvasoft.Storage.Models;
 using Milvasoft.Storage.Providers;
 using Milvasoft.Storage.Providers.LocalFile;
@@ -375,6 +378,36 @@ public class StorageProviderTests : IDisposable
         var signedHeaders = Uri.UnescapeDataString(url.Split("X-Amz-SignedHeaders=")[1].Split('&')[0]);
 
         signedHeaders.Split(';').Should().Contain(["content-type", "content-length"]);
+    }
+
+    [Theory]
+    [InlineData(null, "https://bucket.s3.eu-central-1.amazonaws.com/a/b.png")]
+    [InlineData("", "https://bucket.s3.eu-central-1.amazonaws.com/a/b.png")]
+    [InlineData("http://localhost:9000", "http://localhost:9000/bucket/a/b.png")]
+    [InlineData("https://s3.example.com", "https://s3.example.com/bucket/a/b.png")]
+    public void S3Provider_GeneratePreSignedUrl_ShouldUseServiceUrl(string serviceUrl, string expectedAddress)
+    {
+        var configuration = new ConfigurationManager();
+        configuration.AddInMemoryCollection(new Dictionary<string, string>
+        {
+            ["Milvasoft:Storage:AccessUrl"] = "https://files.example.com",
+            ["Milvasoft:Storage:AwsS3:AccessKey"] = "access",
+            ["Milvasoft:Storage:AwsS3:SecretKey"] = "secret",
+            ["Milvasoft:Storage:AwsS3:BucketName"] = "bucket",
+            ["Milvasoft:Storage:AwsS3:Region"] = "eu-central-1",
+            ["Milvasoft:Storage:AwsS3:ServiceUrl"] = serviceUrl
+        });
+
+        var services = new ServiceCollection();
+        services.AddMilvaStorageProvider(configuration).WithAwsS3Provider();
+
+        using var serviceProvider = services.BuildServiceProvider();
+        using var scope = serviceProvider.CreateScope();
+
+        var url = scope.ServiceProvider.GetRequiredService<IS3Provider>().GeneratePreSignedUrl("a/b.png");
+
+        url.Split('?')[0].Should().Be(expectedAddress);
+        url.Should().Contain("eu-central-1%2Fs3");
     }
 
     [Fact]

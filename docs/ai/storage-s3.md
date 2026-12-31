@@ -2,8 +2,7 @@
 
 `IStorageProvider` implementation for AWS S3.
 
-**Use** to upload, download, delete and presign objects in one AWS S3 bucket.
-**Do not use** it for S3 compatible services (R2, MinIO and the like): there is no custom endpoint setting, only an AWS region.
+**Use** to upload, download, delete and presign objects in one bucket of AWS S3 or of an S3 compatible service.
 
 ## Registration
 
@@ -29,6 +28,8 @@ services.AddMilvaStorageProvider(configuration).WithAwsS3Provider();
   }
 }
 ```
+
+For an S3 compatible service (a local one for development, for example) add `"ServiceUrl": "http://127.0.0.1:9000"` to `AwsS3`. The bucket is then addressed in the path, `Region` is only used for signing, and pre-signed URLs keep the scheme of the address. `AccessUrl` and `CdnAccessUrl` must include the bucket name: `http://127.0.0.1:9000/<bucket>`. Leave `ServiceUrl` out for AWS.
 
 Supply keys from secrets, not from files in the repository. Registers `IStorageProvider` and `IS3Provider` as scoped.
 
