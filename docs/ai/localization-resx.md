@@ -49,6 +49,27 @@ public static string Greeting(IMilvaLocalizer localizer, string name)
 }
 ```
 
+## Finding missing keys
+
+`MissingResxKeyFinder` (`Milvasoft.Localization.Resx.MissingKeys`) reports keys that the code uses but a culture does not have. It reads the source tree, so call it from a unit test:
+
+```csharp
+IReadOnlyList<MissingResxKey> missing = await MissingResxKeyFinder.FindAsync(new MissingResxKeyOptions
+{
+    ResourcesFolderPath = Path.Combine(solutionRoot, "src", "App.Api", "Resources"),   // the only required option
+    SourceFolderPath = Path.Combine(solutionRoot, "src"),   // localizer["Key"], localizer[nameof(X)], LocalizerKeys.X
+    KeyConstantTypes = [typeof(MessageKey)],                // public string constants
+    EnumAssemblies = [typeof(Product).Assembly],            // {EnumName} and {EnumName}.{Value}
+    ApplicationAssemblies = [typeof(Program).Assembly],     // keys the referenced Milvasoft packages use
+    AdditionalKeys = ["Global.Product"]                     // keys built at run time
+}, cancellationToken);
+```
+
+- Also: `EnumFilter`, `RequireEnumNames` (true), `ExcludedSourceFolderNames` (`bin`, `obj`), `IgnoredKeys`, `IncludeParentCultures` (false).
+- A required key must be in at least one file of every culture, and `Modules/Orders.en-US.resx` must have the same keys as `Modules/Orders.tr-TR.resx`.
+- `MissingResxKey(Key, Culture, ResourceFile)`: `ResourceFile` is null when no resource has the key in that culture.
+- Throws `DirectoryNotFoundException` or `FileNotFoundException` when a folder or the `.resx` files are not there.
+
 ## Pitfalls
 
 - `IStringLocalizer` is only registered when `ResourcesPath` is set. Otherwise call `services.AddLocalization()` yourself.
