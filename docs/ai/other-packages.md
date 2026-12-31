@@ -40,7 +40,7 @@ services.AddMilvaCryptography().WithOptions(o => o.Key = key);
 
 ## FileOperations
 
-- `services.AddFileOperations().WithJsonOperations(o => o.BasePath = path)` registers `IJsonOperations` for small JSON files.
+- `services.AddFileOperations().WithJsonOperations(o => o.BasePath = path)` registers `IJsonOperations` for small JSON files. `.WithJsonOperations()` without an action binds `Milvasoft:FileOperations:Json` when a configuration manager is given; the section must then exist (`MilvaDeveloperException` otherwise).
 - `FormFileOperations` extensions: `file.ValidateFile(maxFileSize, extensions, fileType)`, `SaveFileToPathAsync`, `RemoveFileByPath`.
 
 ## Storage (local disk) and Storage.Abs (Azure Blob)
@@ -85,7 +85,7 @@ Swashbuckle filters: `SwaggerFileOperationFilter`, `ReApplyOptionalRouteParamete
 
 ## Localization and Localization.Redis
 
-`Milvasoft.Localization` holds `IMilvaLocalizer` and `services.AddMilvaLocalization(configuration)`. Pick one manager: `.WithResxManager<T>()` ([localization-resx.md](localization-resx.md)) or `.WithRedisManager(o => o.RedisOptions.ConnectionString = redis)`.
+`Milvasoft.Localization` holds `IMilvaLocalizer` and `services.AddMilvaLocalization(configuration)`. Pick one manager: `.WithResxManager<T>()` ([localization-resx.md](localization-resx.md)) or `.WithRedisManager(o => o.RedisOptions.ConnectionString = redis)`. `.WithRedisManager()` without an action binds `Milvasoft:Localization:Redis` when a configuration manager is given; the section must then exist (`MilvaDeveloperException` otherwise).
 
 ## MultiTenancy.Stores.Redis, BulkExtensions, Caching, Helpers
 

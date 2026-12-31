@@ -62,6 +62,7 @@ public static class RedisLocalizationExtensions
     /// </summary>
     /// <param name="builder"></param>
     /// <returns></returns>
+    /// <exception cref="MilvaDeveloperException">Thrown when the configuration section is missing or empty.</exception>
     public static LocalizationBuilder WithRedisManager(this LocalizationBuilder builder)
     {
         if (builder.ConfigurationManager == null)
@@ -69,11 +70,12 @@ public static class RedisLocalizationExtensions
 
         var section = builder.ConfigurationManager.GetSection(RedisLocalizationOptions.SectionName);
 
+        var options = section.Get<RedisLocalizationOptions>()
+                      ?? throw new MilvaDeveloperException($"The '{RedisLocalizationOptions.SectionName}' configuration section is missing or empty. Please add it or use the WithRedisManager overload that takes an action.");
+
         builder.Services.AddOptions<RedisLocalizationOptions>()
                         .Bind(section)
                         .ValidateDataAnnotations();
-
-        var options = section.Get<RedisLocalizationOptions>();
 
         builder.WithRedisManager(localizationOptions: (opt) =>
         {

@@ -49,6 +49,7 @@ public static class ServiceCollectionExtensions
     /// </summary>
     /// <param name="builder"></param>
     /// <returns></returns>
+    /// <exception cref="MilvaDeveloperException">Thrown when the configuration section is missing or empty.</exception>
     public static FileOperationsBuilder WithJsonOperations(this FileOperationsBuilder builder)
     {
         if (builder.ConfigurationManager == null)
@@ -56,11 +57,12 @@ public static class ServiceCollectionExtensions
 
         var section = builder.ConfigurationManager.GetSection(JsonFileOperationsOptions.SectionName);
 
+        var options = section.Get<JsonFileOperationsOptions>()
+                      ?? throw new MilvaDeveloperException($"The '{JsonFileOperationsOptions.SectionName}' configuration section is missing or empty. Please add it or use the WithJsonOperations overload that takes an action.");
+
         builder.Services.AddOptions<JsonFileOperationsOptions>()
                         .Bind(section)
                         .ValidateDataAnnotations();
-
-        var options = section.Get<JsonFileOperationsOptions>();
 
         builder.WithJsonOperations(opt =>
         {
