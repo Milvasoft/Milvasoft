@@ -74,6 +74,28 @@ RuleFor(c => c.Password).MustHaveNoError(userManager.ValidatePassword);   // Mil
 - Equal key and message pairs are returned once.
 - Validators run one after another, because validators of the same scope may share a `DbContext`. The cancellation token is passed to them.
 
+## Options
+
+Set with `services.Configure<ValidationBehaviorOptions>(...)`. Without it nothing changes.
+
+| `ValidationBehaviorOptions` | Default | Meaning |
+|---|---|---|
+| `LeaveMessageKeysEmpty` | `false` | `Key` stays empty; clients cannot tell which field a message belongs to, equal messages are returned once |
+| `MetadataGenerator` | none | `Func<IServiceProvider, IHasMetadata, Task>`: generates the metadata of failed responses (`Response<T>`, `ListResponse<T>`) |
+
+To get the behaviour of the project template (needs `Milvasoft.Interception`):
+
+```csharp
+using Milvasoft.Interception.Interceptors.Response;
+
+services.AddMilvaValidation(assemblies);
+services.Configure<ValidationBehaviorOptions>(options =>
+{
+    options.LeaveMessageKeysEmpty = true;
+    options.MetadataGenerator = (provider, response) => new ResponseMetadataGenerator(provider).GenerateMetadataAsync(response);
+});
+```
+
 ## Pitfalls
 
 - Pipeline behaviors run in registration order. Register the ones that must run before validation first.

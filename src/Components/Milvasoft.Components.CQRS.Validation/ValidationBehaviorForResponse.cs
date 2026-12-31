@@ -3,6 +3,7 @@ using FluentValidation.Results;
 using MediatR;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Options;
 using Milvasoft.Components.Rest.Enums;
 using Milvasoft.Components.Rest.MilvaResponse;
 using Milvasoft.Core.Abstractions.Localization;
@@ -27,7 +28,7 @@ namespace Milvasoft.Components.CQRS.Validation;
 /// <typeparam name="TRequest">Type of the request.</typeparam>
 /// <typeparam name="TResponse">Type of the response.</typeparam>
 /// <param name="validators">Validators of the request.</param>
-/// <param name="serviceProvider">Used to find the optional <see cref="IMilvaLocalizer"/>.</param>
+/// <param name="serviceProvider">Used to find the optional <see cref="IMilvaLocalizer"/> and <see cref="ValidationBehaviorOptions"/>.</param>
 public sealed class ValidationBehaviorForResponse<TRequest, TResponse>(IEnumerable<IValidator<TRequest>> validators, IServiceProvider serviceProvider) : IPipelineBehavior<TRequest, TResponse>
     where TRequest : IRequest<TResponse>
     where TResponse : class
@@ -56,7 +57,13 @@ public sealed class ValidationBehaviorForResponse<TRequest, TResponse>(IEnumerab
         if (failures.Count == 0)
             return await next(cancellationToken);
 
-        return CreateFailureResponse(failures);
+        var options = _serviceProvider.GetService<IOptions<ValidationBehaviorOptions>>()?.Value;
+        var response = CreateFailureResponse(failures, options);
+
+        if (options?.MetadataGenerator != null && response is IHasMetadata hasMetadata)
+            await options.MetadataGenerator(_serviceProvider, hasMetadata);
+
+        return response;
     }
 
     /// <summary>
@@ -76,9 +83,10 @@ public sealed class ValidationBehaviorForResponse<TRequest, TResponse>(IEnumerab
         return failures;
     }
 
-    private TResponse CreateFailureResponse(List<ValidationFailure> failures)
+    private TResponse CreateFailureResponse(List<ValidationFailure> failures, ValidationBehaviorOptions options)
     {
         var localizer = _serviceProvider.GetService<IMilvaLocalizer>();
+        var leaveKeysEmpty = options?.LeaveMessageKeysEmpty == true;
 
         if (!_isEnvelope)
             throw new MilvaUserFriendlyException(Translate(localizer, failures[0].ErrorMessage), useLocalizerKey: localizer == null);
@@ -91,7 +99,7 @@ public sealed class ValidationBehaviorForResponse<TRequest, TResponse>(IEnumerab
         response.StatusCode = StatusCodes.Status400BadRequest;
         response.Messages ??= [];
 
-        foreach (var (key, message) in failures.Select(f => (GetMessageKey(f), Translate(localizer, f.ErrorMessage))).Distinct())
+        foreach (var (key, message) in failures.Select(f => (leaveKeysEmpty ? string.Empty : GetMessageKey(f), Translate(localizer, f.ErrorMessage))).Distinct())
             response.AddMessage(key, message, MessageType.Validation);
 
         return instance;

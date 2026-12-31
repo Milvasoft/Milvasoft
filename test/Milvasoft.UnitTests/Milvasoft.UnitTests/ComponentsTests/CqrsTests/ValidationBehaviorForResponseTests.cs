@@ -10,6 +10,7 @@ using Milvasoft.Components.Rest.MilvaResponse;
 using Milvasoft.Components.Rest.Request;
 using Milvasoft.Core.Abstractions.Localization;
 using Milvasoft.Core.Exceptions;
+using Milvasoft.Interception.Interceptors.Response;
 using Milvasoft.Types.Classes;
 using Milvasoft.Types.Structs;
 using Moq;
@@ -215,11 +216,70 @@ public class ValidationBehaviorForResponseTests
         services.Should().ContainSingle().Which.ImplementationType.Should().Be(typeof(ValidationBehaviorForResponse<,>));
     }
 
-    private static ServiceProvider BuildProvider(Dictionary<string, string> resources = null)
+    #region Options
+
+    [Fact]
+    public async Task Send_WithDefaultOptions_ShouldWriteKeysAndNoMetadata()
+    {
+        // Arrange
+        await using var provider = BuildProvider(configure: _ => { });
+
+        // Act
+        var response = await SendAsync(provider, new SaveItemCommand("", 0));
+
+        // Assert
+        response.Messages.Select(m => m.Key).Should().BeEquivalentTo("Name", "Quantity");
+        response.Metadatas.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Send_WithLeaveMessageKeysEmpty_ShouldReturnEachMessageOnceWithoutKey()
+    {
+        // Arrange
+        await using var provider = BuildProvider(new Dictionary<string, string> { ["NameRequired"] = "Name is required." }, o => o.LeaveMessageKeysEmpty = true);
+
+        // Act
+        var response = await SendAsync(provider, new SaveItemCommand("", 0));
+        var sameMessages = await SendAsync(provider, new KeyCommand(new UpdateProperty<string>("title"), [new KeyLine(0), new KeyLine(0)]));
+
+        // Assert
+        response.IsSuccess.Should().BeFalse();
+        response.StatusCode.Should().Be(400);
+        response.Messages.Select(m => (m.Key, m.Message, m.Type)).Should().BeEquivalentTo(new[]
+        {
+            ("", "Name is required.", MessageType.Validation),
+            ("", "QuantityInvalid", MessageType.Validation)
+        });
+        sameMessages.Messages.Select(m => m.Message).Should().BeEquivalentTo("QuantityInvalid", "CommandInvalid");
+    }
+
+    [Fact]
+    public async Task Send_WithMetadataGenerator_ShouldGenerateTheMetadataOfResponsesWithData()
+    {
+        // Arrange
+        await using var provider = BuildProvider(configure: o => o.MetadataGenerator = (services, response) => new ResponseMetadataGenerator(services).GenerateMetadataAsync(response));
+
+        // Act
+        var typed = await SendAsync(provider, new SaveItemCommand("", 0));
+        var list = await SendAsync(provider, new ListQuery { Name = "" });
+        var plain = await SendAsync(provider, new PlainCommand(""));
+
+        // Assert
+        typed.Metadatas.Should().ContainSingle().Which.Type.Should().Be("System.Int32");
+        list.Metadatas.Should().ContainSingle();
+        plain.StatusCode.Should().Be(400);
+    }
+
+    #endregion
+
+    private static ServiceProvider BuildProvider(Dictionary<string, string> resources = null, Action<ValidationBehaviorOptions> configure = null)
     {
         var assembly = typeof(ValidationBehaviorForResponseTests).Assembly;
 
         var services = new ServiceCollection();
+
+        if (configure != null)
+            services.Configure(configure);
 
         services.AddSingleton<HandlerCalls>();
         services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(assembly));
