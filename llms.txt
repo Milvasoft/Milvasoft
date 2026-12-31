@@ -1,0 +1,25 @@
+# Milvasoft
+
+> `Milvasoft.*` NuGet packages for .NET 11 (`net11.0`). Read the page for a package before using it.
+
+- [AGENTS.md](AGENTS.md): package map, build and test commands, contribution rules.
+
+## Packages
+
+- [Components.Rest](docs/ai/components-rest.md): response envelope, list, filter, sort and paging requests.
+- [Components.CQRS](docs/ai/components-cqrs.md): command and query contracts on MediatR.
+- [Core](docs/ai/core.md): exceptions, entity bases, helpers, lazy DI.
+- [Core.MultiLanguage](docs/ai/core-multilanguage.md): translated entities.
+- [DataAccess.EfCore](docs/ai/dataaccess-efcore.md): repositories, auditing, soft delete.
+- [DataAccess.EfCore.Bulk](docs/ai/dataaccess-efcore-bulk.md): PostgreSQL bulk operations.
+- [Interception](docs/ai/interception.md): logging, caching and response metadata attributes.
+- [Interception.Ef](docs/ai/interception-ef.md): transaction and no lock attributes.
+- [Identity](docs/ai/identity.md): users, password hashing, JWT, user tokens.
+- [Caching.Redis](docs/ai/caching-redis.md): Redis cache.
+- [Caching.InMemory](docs/ai/caching-inmemory.md): in process cache.
+- [Localization.Resx](docs/ai/localization-resx.md): localized strings from `.resx`.
+- [JobScheduling](docs/ai/jobscheduling.md): cron jobs inside the app.
+- [Components.OpenApi](docs/ai/components-openapi.md): OpenAPI document transformers.
+- [Storage.S3](docs/ai/storage-s3.md): files in AWS S3.
+- [MultiTenancy](docs/ai/multitenancy.md): tenant resolution and per tenant data.
+- [Other packages](docs/ai/other-packages.md): types, attributes, expression builder, cryptography, files, storage, MongoDB, mail, push, Swagger, localization base.
