@@ -11,8 +11,8 @@ namespace Milvasoft.DataAccess.MongoDB.Concrete;
 /// <summary>
 /// Base repository for concrete repositories. All repositories must be have this methods.
 /// </summary>
-/// <typeparam name="TEntity"></typeparam>
-public class BaseRepository<TEntity> : IBaseRepository<TEntity> where TEntity : class, IAuditable<ObjectId>
+/// <typeparam name="TEntity">Entity type. For example a type derived from DocumentBase or from AuditableEntity with <see cref="ObjectId"/> key.</typeparam>
+public class BaseRepository<TEntity> : IBaseRepository<TEntity> where TEntity : class, IEntityBase<ObjectId>, IHasModificationDate
 {
     /// <summary>
     /// Mongo collection instance.

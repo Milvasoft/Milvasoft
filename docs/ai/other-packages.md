@@ -69,7 +69,7 @@ services.AddMilvaMongoHelper(o =>
 });
 ```
 
-Registers `IMongoClient`, `IMongoDatabase` and settings, not repositories: register `BaseRepository<TEntity>` (`Milvasoft.DataAccess.MongoDB.Concrete`) yourself. Entities must implement `IAuditable<ObjectId>` (for example `AuditableEntity<ObjectId>`; `DocumentBase` does not satisfy it) and need `[BsonCollection("name")]`.
+Registers `IMongoClient`, `IMongoDatabase` and settings, not repositories: register `BaseRepository<TEntity>` (`Milvasoft.DataAccess.MongoDB.Concrete`) yourself. Entities derive from `DocumentBase` (`Milvasoft.DataAccess.MongoDB.Entity.Concrete`, id stored as string) or `AuditableEntity<ObjectId>`, that is `IEntityBase<ObjectId>` and `IHasModificationDate`, and need `[BsonCollection("name")]`. The `NoSqlRelationHelper` mapping methods still need `IAuditable<ObjectId>`.
 
 ## Notification.Mail.Smtp
 

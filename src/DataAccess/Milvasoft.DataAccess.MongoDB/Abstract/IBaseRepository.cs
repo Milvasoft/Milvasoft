@@ -8,8 +8,8 @@ namespace Milvasoft.DataAccess.MongoDB.Abstract;
 /// <summary>
 /// Base repository for concrete repositories. All repositories must be have this methods. 
 /// </summary>
-/// <typeparam name="TEntity"></typeparam>
-public interface IBaseRepository<TEntity> where TEntity : class, IAuditable<ObjectId>
+/// <typeparam name="TEntity">Entity type. For example a type derived from DocumentBase or from AuditableEntity with <see cref="ObjectId"/> key.</typeparam>
+public interface IBaseRepository<TEntity> where TEntity : class, IEntityBase<ObjectId>, IHasModificationDate
 {
     /// <summary>
     /// Gets mongo database(<see cref="IMongoDatabase"/> instance.

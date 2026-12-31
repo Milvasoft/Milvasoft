@@ -1,6 +1,7 @@
 using FluentAssertions;
 using Milvasoft.Core.EntityBases.MultiTenancy;
 using Milvasoft.DataAccess.MongoDB.Concrete;
+using Milvasoft.DataAccess.MongoDB.Entity.Concrete;
 using Milvasoft.DataAccess.MongoDB.Utils;
 using Milvasoft.DataAccess.MongoDB.Utils.Serializers;
 using Milvasoft.DataAccess.MongoDB.Utils.Settings;
@@ -88,6 +89,31 @@ public class MongoDBTests
         collection.Verify(c => c.BulkWriteAsync(It.IsAny<IEnumerable<WriteModel<TestDocument>>>(), It.IsAny<BulkWriteOptions>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task UpdateAsync_WithEntityDerivedFromDocumentBase_ShouldFilterByIdAndPersistLastModificationDate()
+    {
+        // Arrange
+        var collection = new Mock<IMongoCollection<TestNoteDocument>>();
+        FilterDefinition<TestNoteDocument> sentFilter = null;
+        UpdateDefinition<TestNoteDocument> sentUpdate = null;
+
+        collection.Setup(c => c.UpdateOneAsync(It.IsAny<FilterDefinition<TestNoteDocument>>(), It.IsAny<UpdateDefinition<TestNoteDocument>>(), It.IsAny<UpdateOptions>(), It.IsAny<CancellationToken>()))
+                  .Callback<FilterDefinition<TestNoteDocument>, UpdateDefinition<TestNoteDocument>, UpdateOptions, CancellationToken>((f, u, _, _) => (sentFilter, sentUpdate) = (f, u))
+                  .ReturnsAsync((UpdateResult)null);
+
+        var repository = new BaseRepository<TestNoteDocument>(new MongoDbSettings { DatabaseName = "test" }, CreateClient(collection));
+        var document = new TestNoteDocument { Text = "text" };
+
+        // Act
+        await repository.UpdateAsync(document, Builders<TestNoteDocument>.Update.Set(d => d.Text, "updated"));
+
+        // Assert
+        var renderArgs = new RenderArgs<TestNoteDocument>(BsonSerializer.SerializerRegistry.GetSerializer<TestNoteDocument>(), BsonSerializer.SerializerRegistry);
+        sentFilter.Render(renderArgs)["_id"].AsString.Should().Be(document.Id.ToString());
+        sentUpdate.Render(renderArgs)["$set"].AsBsonDocument.Contains(nameof(TestNoteDocument.LastModificationDate)).Should().BeTrue();
+        document.LastModificationDate.Should().NotBeNull();
+    }
+
     #endregion
 
     #region Serializers
@@ -160,12 +186,28 @@ public class MongoDBTests
     private static BsonDocument Render(UpdateDefinition<TestDocument> update)
         => update.Render(new RenderArgs<TestDocument>(BsonSerializer.SerializerRegistry.GetSerializer<TestDocument>(), BsonSerializer.SerializerRegistry)).AsBsonDocument;
 
+    private static IMongoClient CreateClient<TDocument>(Mock<IMongoCollection<TDocument>> collection)
+    {
+        var database = new Mock<IMongoDatabase>();
+        database.Setup(d => d.GetCollection<TDocument>(It.IsAny<string>(), It.IsAny<MongoCollectionSettings>())).Returns(collection.Object);
+
+        var client = new Mock<IMongoClient>();
+        client.Setup(c => c.GetDatabase(It.IsAny<string>(), It.IsAny<MongoDatabaseSettings>())).Returns(database.Object);
+
+        return client.Object;
+    }
+
     public class TestDocument : Milvasoft.Core.EntityBases.Concrete.Auditing.AuditableEntity<ObjectId>
     {
         public string Name { get; set; }
         public DateTime Date { get; set; }
         public int Count { get; set; }
         public TestInnerDocument Inner { get; set; }
+    }
+
+    public class TestNoteDocument : DocumentBase
+    {
+        public string Text { get; set; }
     }
 
     public class TestInnerDocument
@@ -198,13 +240,7 @@ public class MongoDBTests
         {
             collection = new Mock<IMongoCollection<TestDocument>>();
 
-            var database = new Mock<IMongoDatabase>();
-            database.Setup(d => d.GetCollection<TestDocument>(It.IsAny<string>(), It.IsAny<MongoCollectionSettings>())).Returns(collection.Object);
-
-            var client = new Mock<IMongoClient>();
-            client.Setup(c => c.GetDatabase(It.IsAny<string>(), It.IsAny<MongoDatabaseSettings>())).Returns(database.Object);
-
-            return client.Object;
+            return MongoDBTests.CreateClient(collection);
         }
     }
 }
