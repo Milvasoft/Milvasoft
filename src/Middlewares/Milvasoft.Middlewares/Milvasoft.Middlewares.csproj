@@ -11,6 +11,8 @@
 
 	<ItemGroup>
 	  <ProjectReference Include="..\..\Components\Milvasoft.Components.Rest\Milvasoft.Components.Rest.csproj" />
+	  <ProjectReference Include="..\..\Identity\Milvasoft.Identity\Milvasoft.Identity.csproj" />
+	  <ProjectReference Include="..\..\MultiTenancy\Milvasoft.MultiTenancy\Milvasoft.MultiTenancy.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
@@ -22,7 +24,7 @@
 		<PackageId>Milvasoft.Middlewares</PackageId>
 		<Product>Milvasoft.Middlewares</Product>
 		<Description>Custom middlewares.</Description>
-		<PackageTags>middleware, response time calculation, exception handling</PackageTags>
+		<PackageTags>middleware, response time calculation, exception handling, idempotency</PackageTags>
 
 	</PropertyGroup>
 

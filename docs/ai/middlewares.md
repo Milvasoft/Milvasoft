@@ -1,6 +1,7 @@
 # Milvasoft.Middlewares
 
-ASP.NET Core middlewares (exception handling, response time header), HTTP helpers and health check endpoints.
+ASP.NET Core middlewares (exception handling, response time header), idempotent actions, HTTP helpers and health check endpoints.
+The Redis implementations are in [Milvasoft.Middlewares.Redis](middlewares-redis.md).
 
 **Use** to return every error in the response envelope without leaking its details.
 **Do not use** `UseMilvaExceptionHandling` together with `UseExceptionHandler` for the same requests: pick one.
@@ -61,6 +62,70 @@ builder.Services.AddMilvaExceptionHandling(options =>
 });
 ```
 
+## Idempotent actions
+
+A repeated request (double tap, lost answer) gets the response of the first one instead of running again. MVC actions only.
+
+```csharp
+using Milvasoft.Middlewares.Idempotency;   // MilvaIdempotent, AddMilvaIdempotency
+using Milvasoft.Middlewares.Redis;         // AddMilvaRedisIdempotencyStore
+
+builder.Services.AddMilvaIdempotency();                  // options and ICurrentUser
+builder.Services.AddMilvaRedisIdempotencyStore();        // more than one server, see middlewares-redis.md
+// or: builder.Services.AddMilvaInMemoryIdempotencyStore();   // one server
+
+app.UseMilvaExceptionHandling();   // writes the 4xx and 503 answers below
+app.UseAuthentication();           // the key belongs to the user
+app.UseAuthorization();            // UseMultiTenancy before it, when used
+app.MapControllers();
+
+[HttpPost]
+[MilvaIdempotent]                  // Required = true answers a missing header with 400
+public Task<IActionResult> Create(CreateOrderRequest request) => ...
+```
+
+The client creates one key per user action (a UUID) and sends it in `Idempotency-Key` with every attempt.
+
+| Request | Answer |
+|---|---|
+| first with the key | runs |
+| repeated after a 2xx response | same status code, body, content type and `Location`, plus `Idempotency-Replayed: true` |
+| repeated while the first runs | 409 `IdempotentRequestInProgress` with `Retry-After` |
+| same key, other path, query string or body | 422 `IdempotencyKeyReused` |
+| repeated after an error, an exception or an envelope with `isSuccess: false` | runs again |
+| key too long, empty or with characters other than visible ASCII | 400 `InvalidIdempotencyKey` |
+| repeated, but the first response was larger than `MaxResponseBodySize` | 409 `IdempotentResponseNotStored`, does not run again |
+| store cannot be reached | 503 `IdempotencyStoreUnavailable` with `Retry-After` |
+
+- The stored key is a hash of user, tenant, HTTP method, route and the key of the client, so nobody gets the response of another user. The tenant is `ITenantContext`, otherwise the tenant claim.
+- Authorization runs before a response is replayed.
+- `Set-Cookie` is never stored.
+
+| `IdempotencyOptions` | Default | Meaning |
+|---|---|---|
+| `HeaderName` | `Idempotency-Key` | |
+| `MaxKeyLength` | 128 | |
+| `MaxResponseBodySize` | 64 KB | |
+| `ReservationDuration` | 5 minutes | a key of a crashed server is free after this time |
+| `RetentionPeriod` | 24 hours | how long a response is replayed |
+| `RetryAfter` | 1 second | |
+| `AllowAnonymous` | `false` | anonymous requests run without protection; when on, their keys belong to the connection address |
+| `StoreFailureBehavior` | `Reject` | `Proceed` runs the action without protection |
+| `ScopeResolver` | none | adds a part to the key, for example the selected organization |
+| `StoredHeaders` | `Location` | response headers that are replayed |
+
+`Reject` is the default because the client sent a key to avoid a second payment or order. A 503 has no side effect and can be repeated with the same key; running without the store could do the work twice.
+
+Pitfalls:
+
+- `ReservationDuration` must be longer than the slowest marked action. When it ends while the action runs, a repeated request runs it again.
+- Do not mark actions that return secrets (login, token refresh): the response is kept in the store as plain data.
+- The whole response is buffered. Do not mark streaming actions.
+- A multipart request must be repeated byte for byte. A client that creates a new boundary for the retry gets 422.
+- The in-memory store does not see the requests of other servers and is empty after a restart. Its size is only limited by the keys of the retention period.
+- The user id comes from `ICurrentUser`. A user without an id gets 500: set `UserIdClaimType` with `AddMilvaCurrentUser`. When the ids of two authentication schemes overlap, return the scheme from `ScopeResolver`.
+- The answer is stored after the action. If the server stops between the commit of the action and the storing, the action runs again after `ReservationDuration`. Keep unique constraints for money.
+
 ## HTTP helpers
 
 `using Milvasoft.Middlewares.Http;`
@@ -115,4 +180,4 @@ app.MapMilvaHealthChecks();   // GET /health/live and /health/ready
 - Once the response has started (streaming) it cannot be rewritten: the exception is logged and rethrown.
 - Masking works on names. A sensitive value under another name, or inside a path that is not a route value, is logged: add the name to the options.
 - The exception itself is logged as it is. Do not put secrets in exception messages.
-- The package references `Milvasoft.Components.Rest` for the envelope.
+- The package references `Milvasoft.Components.Rest` for the envelope, `Milvasoft.Identity` for `ICurrentUser` and `Milvasoft.MultiTenancy` for `ITenantContext`. It has no Redis dependency.

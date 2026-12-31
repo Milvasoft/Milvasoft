@@ -25,6 +25,7 @@ Read the page in `docs/ai/` before using a package; it saves reading the source.
 | Files in AWS S3 | `Storage.S3` | `IS3Provider` | [s3](docs/ai/storage-s3.md) |
 | Multi tenancy | `MultiTenancy`, `MultiTenancy.EfCore` | `ITenantContext`, `MilvaMultiTenancyDbContext` | [multitenancy](docs/ai/multitenancy.md) |
 | Exception handling, health endpoints, response time header | `Middlewares` | `UseMilvaExceptionHandling()`, `MapMilvaHealthChecks()` | [middlewares](docs/ai/middlewares.md) |
+| Safely repeatable actions | `Middlewares`, `Middlewares.Redis` | `[MilvaIdempotent]`, `AddMilvaRedisIdempotencyStore()` | [middlewares](docs/ai/middlewares.md), [middlewares-redis](docs/ai/middlewares-redis.md) |
 | Lists to xlsx | `Components.Excel` | `IExcelExporter`, `AddMilvaExcelExporter()` | [excel](docs/ai/components-excel.md) |
 | Anything else (crypto, local/Azure storage, mail, push, MongoDB, expression builder, attributes) | see page | | [other](docs/ai/other-packages.md) |
 

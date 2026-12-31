@@ -87,11 +87,11 @@ public static class MilvaHttpExtensions
     }
 
     [DoesNotReturn]
-    private static void Throw(HttpResponse response, int statusCode, string messageKey)
+    internal static void Throw(this HttpResponse response, int statusCode, string messageKey, Exception innerException = null)
     {
         if (!response.HasStarted)
             response.StatusCode = statusCode;
 
-        throw messageKey == null ? new MilvaUserFriendlyException() : new MilvaUserFriendlyException(messageKey);
+        throw messageKey == null ? new MilvaUserFriendlyException() : new MilvaUserFriendlyException(messageKey, innerException);
     }
 }

@@ -1,0 +1,18 @@
+name: Milvasoft.Middlewares.Redis Nuget Publish
+
+on:
+  push:
+    branches: [ master ]
+    paths:
+      - 'src/Middlewares/Milvasoft.Middlewares.Redis/**'
+      - '**/Directory.Build.props'
+
+permissions:
+  contents: read
+  id-token: write  # passed to nuget-publish.yml for NuGet trusted publishing
+
+jobs:
+  publish:
+    uses: ./.github/workflows/nuget-publish.yml
+    with:
+      project: src/Middlewares/Milvasoft.Middlewares.Redis/Milvasoft.Middlewares.Redis.csproj

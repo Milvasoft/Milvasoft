@@ -22,7 +22,8 @@
 - [JobScheduling](docs/ai/jobscheduling.md): cron jobs inside the app.
 - [Components.OpenApi](docs/ai/components-openapi.md): OpenAPI document transformers.
 - [Storage.S3](docs/ai/storage-s3.md): files in AWS S3.
-- [Middlewares](docs/ai/middlewares.md): exception handling, health check endpoints and response time.
+- [Middlewares](docs/ai/middlewares.md): exception handling, idempotent actions, health check endpoints and response time.
+- [Middlewares.Redis](docs/ai/middlewares-redis.md): Redis idempotency store for several servers.
 - [Components.Excel](docs/ai/components-excel.md): xlsx export of lists.
 - [MultiTenancy](docs/ai/multitenancy.md): tenant resolution and per tenant data.
 - [Other packages](docs/ai/other-packages.md): types, attributes, expression builder, cryptography, files, storage, MongoDB, mail, push, Swagger, localization base.

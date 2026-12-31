@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+	<ItemGroup>
+	  <None Remove="F:\MilvasoftHelper\Milvasoft\resources\milvalogo.png" />
+	  <None Remove="F:\MilvasoftHelper\Milvasoft\resources\readme.md" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <ProjectReference Include="..\Milvasoft.Middlewares\Milvasoft.Middlewares.csproj" />
+	  <ProjectReference Include="..\..\Caching\Milvasoft.Caching.Redis\Milvasoft.Caching.Redis.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <PackageReference Update="AsyncFixer" Version="2.1.0" />
+	</ItemGroup>
+
+	<PropertyGroup>
+
+		<PackageId>Milvasoft.Middlewares.Redis</PackageId>
+		<Product>Milvasoft.Middlewares.Redis</Product>
+		<Description>Redis implementations for the Milvasoft middlewares.</Description>
+		<PackageTags>middleware, redis, idempotency</PackageTags>
+
+	</PropertyGroup>
+
+</Project>
