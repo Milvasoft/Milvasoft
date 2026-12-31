@@ -24,22 +24,27 @@ internal sealed class RedisRateLimitPolicy(string name, RedisRateLimitPolicyOpti
     private readonly RedisRateLimitPolicyOptions _options = options;
 
     /// <inheritdoc/>
-    public Func<OnRejectedContext, CancellationToken, ValueTask> OnRejected { get; } = RateLimitRejectionWriter.WriteAsync;
+    public Func<OnRejectedContext, CancellationToken, ValueTask> OnRejected { get; } = (context, cancellationToken) => RateLimitRejectionWriter.WriteAsync(context, options.RejectedMessageKey, cancellationToken);
 
     /// <inheritdoc/>
     public RateLimitPartition<string> GetPartition(HttpContext httpContext)
     {
         var services = httpContext.RequestServices;
 
-        // The caller is hashed: it can be long, contain any character and is personal data.
-        var caller = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(GetCaller(httpContext)));
-
-        return RateLimitPartition.Get($"rate-limit:{_name}:{Convert.ToHexStringLower(caller)}",
+        return RateLimitPartition.Get(_options.KeyFactory?.Invoke(httpContext) ?? CreateKey(httpContext),
                                       key => new RedisFixedWindowRateLimiter(services.GetRequiredService<IRedisAccessor>(),
                                                                              key,
                                                                              _options,
                                                                              services.GetService<ILogger<RedisFixedWindowRateLimiter>>(),
                                                                              services.GetService<TimeProvider>()));
+    }
+
+    private string CreateKey(HttpContext httpContext)
+    {
+        // The caller is hashed: it can be long, contain any character and is personal data.
+        var caller = SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(GetCaller(httpContext)));
+
+        return $"rate-limit:{_name}:{Convert.ToHexStringLower(caller)}";
     }
 
     private string[] GetCaller(HttpContext httpContext)

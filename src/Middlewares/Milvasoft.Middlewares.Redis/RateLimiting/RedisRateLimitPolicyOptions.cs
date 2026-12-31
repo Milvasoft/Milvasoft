@@ -25,6 +25,23 @@ public class RedisRateLimitPolicyOptions : RedisFixedWindowRateLimiterOptions
     /// </summary>
     public Func<HttpContext, string> PartitionKeyResolver { get; set; }
 
+    /// <summary>
+    /// Creates the whole Redis key of the counter, without the prefix of the accessor. By default it is <c>rate-limit:</c>, the policy name and
+    /// a hash of the caller. When it returns null, the default is used.
+    /// </summary>
+    /// <remarks>
+    /// The key decides who shares a limit, the other options for the caller are not used. Do not put a value in it that the client can choose,
+    /// such as a request header: a new value is a new limit. Policies that create the same key share a counter. The key is not hashed, so user
+    /// ids and addresses in it can be read in Redis.
+    /// </remarks>
+    public Func<HttpContext, string> KeyFactory { get; set; }
+
+    /// <summary>
+    /// Localizer key of the 429 response. When null, the key of <c>ExceptionHandlingOptions.StatusCodeMessageKeys</c> is used, "TooManyRequests"
+    /// by default.
+    /// </summary>
+    public string RejectedMessageKey { get; set; }
+
     internal override void Validate()
     {
         base.Validate();

@@ -139,6 +139,28 @@ public class RedisFixedWindowRateLimiterTests(RedisFixture redis)
         second.IsAcquired.Should().BeFalse();
     }
 
-    private RedisFixedWindowRateLimiter CreateLimiter(int limit, TimeSpan window, bool isSecondServer = false)
-        => new(_redis.CreateAccessor(_prefix, isSecondServer), "key", new RedisFixedWindowRateLimiterOptions { PermitLimit = limit, Window = window });
+    [Fact]
+    public async Task AcquireAsync_WithAlignWindowToClock_ShouldEndTheWindowAtAMultipleOfItsLength()
+    {
+        // Arrange: a day, so that no window ends during the test run except at midnight.
+        var window = TimeSpan.FromDays(1);
+        await using var limiter = CreateLimiter(limit: 1, window, alignWindowToClock: true);
+        var before = DateTimeOffset.UtcNow;
+
+        // Act
+        using var first = await limiter.AcquireAsync(1, CancellationToken);
+        using var second = await limiter.AcquireAsync(1, CancellationToken);
+
+        // Assert
+        var windowEnd = (long)await _redis.Database.HashGetAsync(RedisKey, "end");
+        first.IsAcquired.Should().BeTrue();
+        second.IsAcquired.Should().BeFalse();
+        (windowEnd % (long)window.TotalMilliseconds).Should().Be(0);
+        DateTimeOffset.FromUnixTimeMilliseconds(windowEnd).Should().BeAfter(before.AddMinutes(-1)).And.BeOnOrBefore(before.Add(window).AddMinutes(1));
+        second.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter).Should().BeTrue();
+        retryAfter.Should().BePositive().And.BeLessThanOrEqualTo(window);
+    }
+
+    private RedisFixedWindowRateLimiter CreateLimiter(int limit, TimeSpan window, bool isSecondServer = false, bool alignWindowToClock = false)
+        => new(_redis.CreateAccessor(_prefix, isSecondServer), "key", new RedisFixedWindowRateLimiterOptions { PermitLimit = limit, Window = window, AlignWindowToClock = alignWindowToClock });
 }

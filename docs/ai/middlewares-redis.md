@@ -82,13 +82,51 @@ public Task<IActionResult> Login(LoginRequest request) => ...
 | `PartitionByAddressOnly` | `false` | for login and similar endpoints |
 | `Ipv6PrefixLength` | 64 | |
 | `PartitionKeyResolver` | none | `Func<HttpContext, string>`: another value to count by; `null` keeps the default |
+| `KeyFactory` | none | `Func<HttpContext, string>`: the whole key after `KeyPrefix`; `null` keeps the default. The options for the caller are not used then |
+| `AlignWindowToClock` | `false` | windows begin at multiples of `Window`, for example with every minute, not with the first request |
+| `RejectedMessageKey` | none | message key of the 429 answer of this policy |
 
 `UseLocalLimit` is the default because the other two make a Redis failure worse: `Allow` removes the protection of a login endpoint, `Reject` stops the whole application. With n servers a client gets at most n times the limit during the failure.
+
+`ResponseCacheControl` of `ExceptionHandlingOptions` is used for the answers too.
+
+### To get the behaviour of the project template
+
+Readable keys, windows that follow the clock, no limit while Redis is down, always per address on `[AllowAnonymous]` endpoints. One policy for each `[RateLimit(limit, seconds, name)]`:
+
+```csharp
+AddRateLimit("account-login", 10, 60);
+AddRateLimit("account-login-refresh", 30, 60);
+
+void AddRateLimit(string name, int limit, int windowSeconds) => builder.Services.AddMilvaRedisRateLimiter(name, options =>
+{
+    options.PermitLimit = limit;
+    options.Window = TimeSpan.FromSeconds(windowSeconds);
+    options.AlignWindowToClock = true;
+    options.FailureBehavior = RateLimitFailureBehavior.Allow;
+    options.KeyFactory = context =>
+    {
+        var isAnonymousEndpoint = context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() != null;
+        var userId = isAnonymousEndpoint ? null : context.User.FindFirst("uid")?.Value;
+
+        return string.IsNullOrWhiteSpace(userId)
+            ? $"rl:{name}:ip:{context.Connection.RemoteIpAddress?.ToString() ?? "0.0.0.1"}"
+            : $"rl:{name}:u:{userId}";
+    };
+});
+
+app.UseRateLimiter();                        // after UseRouting and UseAuthentication
+
+[EnableRateLimiting("account-login")]        // instead of [RateLimit(10, 60, "account-login")]
+```
+
+`Allow` leaves the login without a limit while Redis is down, and a client with an IPv6 network has a limit for each of its addresses with this key. Keep the defaults when nothing depends on the old behaviour.
 
 `RedisFixedWindowRateLimiter` is a `System.Threading.RateLimiting.RateLimiter` and can be used without the policy. Call `AcquireAsync`; `AttemptAcquire` cannot ask Redis and never acquires.
 
 Pitfalls:
 
+- A `KeyFactory` must not use a value the client can choose, such as a header: every new value is a new limit. Its key is not hashed, so user ids and addresses can be read in Redis.
 - A fixed window allows up to twice the limit in a short time, at the end of one window and the beginning of the next.
 - All endpoints with the same policy share one limit. Use one policy per endpoint for separate limits.
 - With `GlobalLimiter` in memory, the middleware asks it twice for a request that also has a Redis policy, so it counts such requests twice.

@@ -22,7 +22,8 @@ public sealed class RedisFixedWindowRateLimiter : RateLimiter
 {
     private static readonly TimeSpan _unavailableRetryAfter = TimeSpan.FromSeconds(1);
 
-    // KEYS[1]: key, ARGV[1]: permit limit, ARGV[2]: window in milliseconds, ARGV[3]: requested permits.
+    // KEYS[1]: key, ARGV[1]: permit limit, ARGV[2]: window in milliseconds, ARGV[3]: requested permits, ARGV[4]: only sent when the windows
+    // are aligned to the clock.
     // Returns 1 when the permits are acquired and the milliseconds until the window ends.
     // A window that ends later than a whole window from now comes from a longer window that was configured before.
     private const string _acquireScript = """
@@ -37,6 +38,9 @@ public sealed class RedisFixedWindowRateLimiter : RateLimiter
         if not count or not windowEnd or windowEnd <= now or windowEnd - now > window then
             count = 0
             windowEnd = now + window
+            if ARGV[4] then
+                windowEnd = (math.floor(now / window) + 1) * window
+            end
         end
         if count + math.max(permits, 1) > limit then
             return {0, windowEnd - now}
@@ -53,6 +57,7 @@ public sealed class RedisFixedWindowRateLimiter : RateLimiter
     private readonly RedisKey _key;
     private readonly int _permitLimit;
     private readonly TimeSpan _window;
+    private readonly bool _alignWindowToClock;
     private readonly RateLimitFailureBehavior _failureBehavior;
     private readonly ILogger _logger;
     private readonly TimeProvider _timeProvider;
@@ -84,6 +89,7 @@ public sealed class RedisFixedWindowRateLimiter : RateLimiter
         _key = key;
         _permitLimit = options.PermitLimit;
         _window = options.Window;
+        _alignWindowToClock = options.AlignWindowToClock;
         _failureBehavior = options.FailureBehavior;
         _logger = logger;
         _timeProvider = timeProvider ?? TimeProvider.System;
@@ -155,10 +161,15 @@ public sealed class RedisFixedWindowRateLimiter : RateLimiter
             return null;
         }
 
+        RedisValue[] values = [_permitLimit, (long)_window.TotalMilliseconds, permitCount];
+
+        if (_alignWindowToClock)
+            values = [.. values, 1];
+
         try
         {
             var result = (long[])await _redisAccessor.GetDatabase()
-                                                     .ScriptEvaluateAsync(_acquireScript, [_key], [_permitLimit, (long)_window.TotalMilliseconds, permitCount])
+                                                     .ScriptEvaluateAsync(_acquireScript, [_key], values)
                                                      .WaitAsync(cancellationToken);
 
             Volatile.Write(ref _isFailing, false);

@@ -21,7 +21,7 @@ internal static class RateLimitRejectionWriter
     private const string _tooManyRequestsKey = "TooManyRequests";
     private const string _unavailableKey = "RateLimiterUnavailable";
 
-    internal static ValueTask WriteAsync(OnRejectedContext context, CancellationToken cancellationToken)
+    internal static ValueTask WriteAsync(OnRejectedContext context, string rejectedMessageKey, CancellationToken cancellationToken)
     {
         var httpContext = context.HttpContext;
         var httpResponse = httpContext.Response;
@@ -29,12 +29,15 @@ internal static class RateLimitRejectionWriter
         var isUnavailable = context.Lease is RedisRateLimitLease { IsUnavailable: true };
 
         httpResponse.StatusCode = isUnavailable ? StatusCodes.Status503ServiceUnavailable : StatusCodes.Status429TooManyRequests;
-        httpResponse.Headers.CacheControl = "no-store";
+
+        if (options.ResponseCacheControl != null)
+            httpResponse.Headers.CacheControl = options.ResponseCacheControl;
 
         if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
             httpResponse.Headers.RetryAfter = HeaderUtilities.FormatNonNegativeInt64(Math.Max(1, (long)Math.Ceiling(retryAfter.TotalSeconds)));
 
-        var key = isUnavailable ? _unavailableKey : options.StatusCodeMessageKeys.TryGetValue(httpResponse.StatusCode, out var statusKey) ? statusKey : _tooManyRequestsKey;
+        var key = isUnavailable ? _unavailableKey
+                  : rejectedMessageKey ?? (options.StatusCodeMessageKeys.TryGetValue(httpResponse.StatusCode, out var statusKey) ? statusKey : _tooManyRequestsKey);
         var response = Response.Error(new ResponseMessage(key, Localize(httpContext, key) ?? key, MessageType.Warning));
 
         response.StatusCode = httpResponse.StatusCode;
