@@ -47,6 +47,13 @@ public class ExcelExportOptions
     public int ColumnWidthSampleSize { get; set; } = 100;
 
     /// <summary>
+    /// Writes the <c>ToString()</c> text of every value in the current culture instead of typed cells. Default is false. When enabled, Excel
+    /// cannot sum, sort or filter the values as numbers and dates, enums and booleans are not localized, and an object of the application shows
+    /// everything its <c>ToString()</c> returns, for a record all of its members.
+    /// </summary>
+    public bool WriteValuesAsText { get; set; }
+
+    /// <summary>
     /// Property names that are not exported when the columns are taken from the row type. Case insensitive.
     /// </summary>
     public ISet<string> ExcludedProperties { get; set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);

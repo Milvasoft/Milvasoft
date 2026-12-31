@@ -63,7 +63,35 @@ var stream = exporter.Export(products,
 | `DateTimeFormat`, `DateFormat` | `yyyy-MM-dd HH:mm:ss`, `yyyy-MM-dd` |
 | `YesKey`, `NoKey` | `Yes`, `No` |
 | `ColumnWidthSampleSize` | `100` rows; `0` keeps the default widths |
-| `ExcludedProperties` | empty |
+| `ExcludedProperties` | empty; also applied to the columns of the metadata |
+| `WriteValuesAsText` | `false`; `true` writes `ToString()` of every value in the current culture |
+
+With `WriteValuesAsText` Excel cannot calculate with the cells or sort them as numbers and dates, enums and booleans are not localized, and objects show everything their `ToString()` returns (all members of a record).
+
+### To get the behaviour of the project template
+
+Text cells, no `Id` column, widths from all rows:
+
+```csharp
+services.AddMilvaExcelExporter();
+
+// In the export service, after the metadata is generated and an empty list is answered with null. queryResponse is IHasMetadata.
+var options = new ExcelExportOptions
+{
+    SheetName = fileName,
+    WriteValuesAsText = true,
+    ColumnWidthSampleSize = int.MaxValue,
+};
+options.ExcludedProperties.Add("Id");
+
+// The template writes a default value only in columns with a display format.
+foreach (var metadata in queryResponse.Metadatas.Where(m => string.IsNullOrWhiteSpace(m.DisplayFormat)))
+    metadata.DefaultValue = null;
+
+MemoryStream stream = exporter.Export((dynamic)queryResponse, options);   // dynamic: the row type is only known at run time
+```
+
+Row types must be public for the `dynamic` call.
 
 ## Pitfalls
 

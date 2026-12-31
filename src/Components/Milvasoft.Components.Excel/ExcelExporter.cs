@@ -120,6 +120,19 @@ public partial class ExcelExporter(IMilvaLocalizer localizer = null, IOptions<Ex
 
     private void WriteValue(IXLCell cell, object value, string numberFormat, ExcelExportOptions options)
     {
+        if (options.WriteValuesAsText)
+        {
+            WriteText(cell, ToText(value, options));
+
+            if (value is DateTime or DateTimeOffset)
+                numberFormat ??= options.DateTimeFormat;
+
+            if (numberFormat != null)
+                cell.Style.NumberFormat.Format = numberFormat;
+
+            return;
+        }
+
         if (value is DateTimeOffset offset)
             value = offset.UtcDateTime;
 
@@ -184,6 +197,9 @@ public partial class ExcelExporter(IMilvaLocalizer localizer = null, IOptions<Ex
 
     private string ToText(object value, ExcelExportOptions options)
     {
+        if (options.WriteValuesAsText)
+            return value?.ToString();
+
         switch (value)
         {
             case null or byte[]:

@@ -9,6 +9,7 @@ using Milvasoft.Core.Exceptions;
 using Milvasoft.Types.Classes;
 using Moq;
 using System.ComponentModel;
+using System.Globalization;
 using System.IO.Compression;
 
 namespace Milvasoft.UnitTests.ExcelTests;
@@ -335,6 +336,90 @@ public class ExcelExporterTests
         // Assert
         workbook.Worksheet(1).Row(1).CellsUsed().Should().HaveCount(6);
         workbook.Worksheet(1).Cell(2, 1).GetText().Should().Be("A1");
+    }
+
+    #endregion
+
+    #region Values as text
+
+    // Public, because the response is passed as dynamic.
+    public sealed class Invoice
+    {
+        public int Id { get; set; }
+        public string Code { get; set; }
+        public int Count { get; set; }
+        public decimal? Amount { get; set; }
+        public bool IsPaid { get; set; }
+        public DayOfWeek Day { get; set; }
+        public DateTime CreatedAt { get; set; }
+        public DateTimeOffset? PaidAt { get; set; }
+        public string Customer { get; set; }
+        public string Note { get; set; }
+    }
+
+    [Fact]
+    public void WriteValuesAsText_ShouldBeOffByDefault() => new ExcelExportOptions().WriteValuesAsText.Should().BeFalse();
+
+    [Theory]
+    [InlineData("en-US")]
+    [InlineData("tr-TR")]
+    public void Export_WithTheContractOfAnApplication_ShouldWriteTheTextsOfTheValues(string culture)
+    {
+        // Arrange: the same configuration is documented in docs/ai/components-excel.md.
+        var localizer = new Mock<IMilvaLocalizer>();
+        localizer.Setup(l => l[It.IsAny<string>()]).Returns((string key) => new LocalizedValue(key, $"[{key}]", true));
+        IExcelExporter exporter = new ExcelExporter(localizer.Object);
+        var options = new ExcelExportOptions { SheetName = "Invoices", WriteValuesAsText = true, ColumnWidthSampleSize = int.MaxValue };
+        options.ExcludedProperties.Add("Id");
+
+        var invoice = new Invoice
+        {
+            Id = 5,
+            Code = "=1+1",
+            Count = 3,
+            Amount = 12.5m,
+            IsPaid = true,
+            Day = DayOfWeek.Friday,
+            CreatedAt = new DateTime(2026, 3, 4, 5, 6, 7),
+            PaidAt = new DateTimeOffset(2026, 3, 4, 5, 6, 7, TimeSpan.FromHours(3)),
+        };
+        var names = new[] { "Id", "Code", "Count", "Amount", "IsPaid", "Day", "CreatedAt", "PaidAt", "Customer", "Note" };
+        var response = ListResponse<Invoice>.Success([invoice, new Invoice()]);
+        response.Metadatas = [.. names.Select(n => new ResponseDataMetadata { Name = n, LocalizedName = $"L-{n}" })];
+        response.Metadatas.Find(m => m.Name == "Count").DisplayFormat = "{Count} x {Day}";
+        response.Metadatas.Find(m => m.Name == "Amount").DisplayFormat = "{Amount} EUR";
+        response.Metadatas.Find(m => m.Name == "Customer").DisplayFormat = "{Customer.Name}";
+        response.Metadatas.Find(m => m.Name == "Customer").DefaultValue = "-";
+        response.Metadatas.Find(m => m.Name == "Note").DefaultValue = "none";
+
+        var previousCulture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
+
+        try
+        {
+            // Act: an application that only knows the response as IHasMetadata.
+            IHasMetadata queryResponse = response;
+
+            foreach (var metadata in queryResponse.Metadatas.Where(m => string.IsNullOrWhiteSpace(m.DisplayFormat)))
+                metadata.DefaultValue = null;
+
+            MemoryStream stream = exporter.Export((dynamic)queryResponse, options);
+
+            // Assert
+            using var workbook = Open(stream);
+            var sheet = workbook.Worksheet(1);
+
+            sheet.Row(1).CellsUsed().Select(c => c.GetText()).Should().Equal(names.Skip(1).Select(n => $"L-{n}"));
+            sheet.Row(2).Cells(1, 9).Select(c => c.GetString()).Should().Equal("=1+1", "3 x Friday", invoice.Amount.ToString(), "True", "Friday",
+                                                                               invoice.CreatedAt.ToString(), invoice.PaidAt.ToString(), "-", "");
+            sheet.Row(2).CellsUsed().Should().OnlyContain(c => c.DataType == XLDataType.Text && !c.HasFormula);
+            sheet.Cell(2, 6).Style.NumberFormat.Format.Should().Be("yyyy-MM-dd HH:mm:ss");
+            sheet.Cell(3, 3).GetString().Should().BeEmpty();
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+        }
     }
 
     #endregion
