@@ -5,7 +5,7 @@ Response envelope and list request models.
 **Use** for every API or handler result and for list endpoints with paging, filtering, sorting and aggregation.
 **Do not use** it expecting HTTP behaviour: nothing here sets the HTTP status code or catches exceptions. The application does that.
 
-No registration is needed. Namespaces:
+No registration is needed, except for the [formatters](#linked-property-formatters). Namespaces:
 
 ```csharp
 using Milvasoft.Components.Rest;                // ToSuccessResponse, AddResponseConverters
@@ -68,8 +68,43 @@ static Response<ProductDto> Find(ProductDto product)
         : Response<ProductDto>.Success(product);
 ```
 
+## Linked property formatters
+
+`[LinkedWith]` fills a property from another one with a formatter. The response interceptor applies it ([interception.md](interception.md)). Two formatters are included, in `Milvasoft.Components.Rest.LinkedWithFormatters`:
+
+- `EnumFormatter<TEnum>`: resource `{enum type name}.{value name}`, for example `OrderStatus.Shipped`. Without a resource it gives the value name.
+- `YesNoFormatter`: resources `Yes` and `No`. Without a resource it gives the key itself.
+
+```csharp
+using Milvasoft.Attributes.Annotations;
+using Milvasoft.Components.Rest.LinkedWithFormatters;
+
+services.AddMilvaLinkedWithFormatters(typeof(OrderStatus).Assembly);
+services.AddMilvaOptionsDataFetchers();
+
+public class OrderDto
+{
+    public OrderStatus Status { get; set; }
+
+    [LinkedWith<EnumFormatter<OrderStatus>>(nameof(Status), $"{EnumFormatter<OrderStatus>.FormatterName}.{nameof(OrderStatus)}")]
+    public string StatusName { get; set; }
+
+    public bool IsPaid { get; set; }
+
+    [LinkedWith<YesNoFormatter>(nameof(IsPaid), YesNoFormatter.FormatterName)]
+    public string IsPaidText { get; set; }
+}
+```
+
+- `AddMilvaLinkedWithFormatters(params Assembly[] assemblies)`: registers `YesNoFormatter` and a formatter for every public enum of the assemblies, as keyed scoped services.
+- `AddMilvaLinkedWithFormatters(Action<YesNoFormatterOptions> configureYesNo, params Assembly[] assemblies)`: also sets `YesKey` and `NoKey` (resource keys or plain texts).
+- `AddMilvaOptionsDataFetchers()`: registers `EnumLocalizedValueFetcher` and `BoolLocalizedValueFetcher` for `[Options]`.
+- `IMilvaLocalizer` is optional.
+
 ## Pitfalls
 
+- The formatter key of an enum is its short name. When two enums share a name, only the first one is registered and the other gets its value names without translation.
+- Formatter and fetcher keys that are already registered are kept, so register your own formatter for a key before these methods.
 - **Filtering, sorting and aggregation are opt-in.** With the default `RequestQueryOptions.RequireExplicitOptIn = true`, only `Id` and properties marked `[Filterable(true)]` can be filtered or sorted, and only `Id` or `[Aggregatable(true)]` aggregated. Anything else throws `MilvaUserFriendlyException`.
 - `RequestQueryOptions` is static and process wide: `MaxRowCount` (1000), `MaxCriteriaCount` (50), `MaxListItemCount` (1000).
 - `RowCount` above `MaxRowCount` is silently capped.
