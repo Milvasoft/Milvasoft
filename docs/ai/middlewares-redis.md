@@ -19,12 +19,22 @@ builder.Services.AddMilvaCaching()
 
 builder.Services.AddMilvaIdempotency();
 builder.Services.AddMilvaRedisIdempotencyStore();   // replaces a store registered before
+
+builder.Services.AddMilvaSecurityStampValidation<SessionStampSource>();   // Milvasoft.Middlewares.SecurityStamp
+builder.Services.AddMilvaRedisSecurityStampStore();
 ```
 
 ## Idempotency store
 
 - Reserves with `SET NX PX` and a random owner token. Completing and releasing are Lua scripts that check the token, so a request whose reservation expired cannot touch the one of its successor.
 - Key: `KeyPrefix` + `idempotency:` + hash. The value contains the response body as it is.
+
+## Security stamp store
+
+- One cache for all servers: after `InvalidateAsync` no server uses the old stamp.
+- A reader that finds nothing leaves a lease with a random token and may only cache the stamp while its lease is there. The invalidation deletes the lease, so an old stamp cannot come back.
+- Redis not reachable: the stamp is read from the source, the requests are still validated. `InvalidateAsync` throws, because the old stamp can still be cached for up to `CacheDuration`. Repeat it, or accept that delay.
+- Key: `KeyPrefix` + `security-stamp:` + user id. The value contains the stamp, so protect Redis like the database.
 
 ## Pitfalls
 

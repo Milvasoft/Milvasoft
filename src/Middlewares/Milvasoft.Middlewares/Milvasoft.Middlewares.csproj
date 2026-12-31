@@ -24,7 +24,7 @@
 		<PackageId>Milvasoft.Middlewares</PackageId>
 		<Product>Milvasoft.Middlewares</Product>
 		<Description>Custom middlewares.</Description>
-		<PackageTags>middleware, response time calculation, exception handling, idempotency</PackageTags>
+		<PackageTags>middleware, response time calculation, exception handling, idempotency, security stamp</PackageTags>
 
 	</PropertyGroup>
 

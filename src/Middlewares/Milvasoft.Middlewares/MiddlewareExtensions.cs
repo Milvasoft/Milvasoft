@@ -1,7 +1,9 @@
 ﻿using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
+using Milvasoft.Core.Exceptions;
 using Milvasoft.Middlewares.ExceptionHandling;
 using Milvasoft.Middlewares.ResponseTimeCalculator;
+using Milvasoft.Middlewares.SecurityStamp;
 
 namespace Milvasoft.Middlewares;
 
@@ -42,4 +44,21 @@ public static class MiddlewareExtensions
     /// <param name="builder">Application builder.</param>
     /// <returns>The same application builder.</returns>
     public static IApplicationBuilder UseMilvaExceptionHandling(this IApplicationBuilder builder) => builder.UseMiddleware<MilvaExceptionHandlingMiddleware>();
+
+    /// <summary>
+    /// Adds <see cref="MilvaSecurityStampValidationMiddleware"/> to the pipeline. Add it after the exception handling, the authentication and
+    /// the authorization middlewares and before the endpoints.
+    /// </summary>
+    /// <param name="builder">Application builder.</param>
+    /// <returns>The same application builder.</returns>
+    /// <exception cref="MilvaDeveloperException">Thrown when the services of the validation are not registered.</exception>
+    public static IApplicationBuilder UseMilvaSecurityStampValidation(this IApplicationBuilder builder)
+    {
+        var registeredServices = builder.ApplicationServices.GetService<IServiceProviderIsService>();
+
+        if (registeredServices != null && !(registeredServices.IsService(typeof(ISecurityStampStore)) && registeredServices.IsService(typeof(ISecurityStampSource))))
+            throw new MilvaDeveloperException($"Please register the security stamp validation with {nameof(SecurityStampServiceCollectionExtensions.AddMilvaSecurityStampValidation)}.");
+
+        return builder.UseMiddleware<MilvaSecurityStampValidationMiddleware>();
+    }
 }

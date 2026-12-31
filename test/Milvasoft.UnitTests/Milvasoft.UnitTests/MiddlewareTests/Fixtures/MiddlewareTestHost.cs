@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Milvasoft.Middlewares;
+using Milvasoft.Middlewares.SecurityStamp;
 using System.Security.Claims;
 
 namespace Milvasoft.UnitTests.MiddlewareTests.Fixtures;
@@ -50,6 +51,13 @@ public sealed class MiddlewareTestHost : IAsyncDisposable
         await app.StartAsync(TestContext.Current.CancellationToken);
 
         return new MiddlewareTestHost(app);
+    }
+
+    public async Task InvalidateAsync(string userId)
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+
+        await scope.ServiceProvider.GetRequiredService<ISecurityStampStore>().InvalidateAsync(userId, TestContext.Current.CancellationToken);
     }
 
     public ValueTask DisposeAsync()

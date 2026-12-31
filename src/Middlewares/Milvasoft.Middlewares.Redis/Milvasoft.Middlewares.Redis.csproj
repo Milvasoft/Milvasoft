@@ -19,7 +19,7 @@
 		<PackageId>Milvasoft.Middlewares.Redis</PackageId>
 		<Product>Milvasoft.Middlewares.Redis</Product>
 		<Description>Redis implementations for the Milvasoft middlewares.</Description>
-		<PackageTags>middleware, redis, idempotency</PackageTags>
+		<PackageTags>middleware, redis, idempotency, security stamp</PackageTags>
 
 	</PropertyGroup>
 

@@ -1,6 +1,6 @@
 # Milvasoft.Middlewares
 
-ASP.NET Core middlewares (exception handling, response time header), idempotent actions, HTTP helpers and health check endpoints.
+ASP.NET Core middlewares (exception handling, response time header), idempotent actions, token revocation, HTTP helpers and health check endpoints.
 The Redis implementations are in [Milvasoft.Middlewares.Redis](middlewares-redis.md).
 
 **Use** to return every error in the response envelope without leaking its details.
@@ -125,6 +125,70 @@ Pitfalls:
 - The in-memory store does not see the requests of other servers and is empty after a restart. Its size is only limited by the keys of the retention period.
 - The user id comes from `ICurrentUser`. A user without an id gets 500: set `UserIdClaimType` with `AddMilvaCurrentUser`. When the ids of two authentication schemes overlap, return the scheme from `ScopeResolver`.
 - The answer is stored after the action. If the server stops between the commit of the action and the storing, the action runs again after `ReservationDuration`. Keep unique constraints for money.
+
+## Revoking tokens with a security stamp
+
+A JWT is valid until it expires. With a stamp in the token and in the user record, changing the record revokes all tokens of the user (password change, sign out everywhere, blocked user).
+
+```csharp
+using Milvasoft.Middlewares;                 // UseMilvaSecurityStampValidation
+using Milvasoft.Middlewares.SecurityStamp;   // ISecurityStampSource, AddMilvaSecurityStampValidation
+
+public class SessionStampSource(AppDbContext db) : ISecurityStampSource
+{
+    // null = unknown or blocked user: rejected. The user id is the text of the user id claim.
+    public Task<string> GetSecurityStampAsync(string userId, CancellationToken cancellationToken = default)
+        => int.TryParse(userId, out var id)
+            ? db.Users.AsNoTracking().Where(u => u.Id == id && u.IsActive).Select(u => u.SessionStamp).FirstOrDefaultAsync(cancellationToken)
+            : Task.FromResult<string>(null);
+}
+
+builder.Services.AddMilvaSecurityStampValidation<SessionStampSource>();
+builder.Services.AddMilvaRedisSecurityStampStore();   // more than one server, see middlewares-redis.md
+
+app.UseMilvaExceptionHandling();         // first: writes the 401 and 503 answers
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseMilvaSecurityStampValidation();   // after both, before the endpoints
+app.MapControllers();
+```
+
+Put the value of `SessionStamp` in the `security_stamp` claim when the token is created. To revoke:
+
+```csharp
+user.SessionStamp = UserSecurityStamp.NewStamp();
+await db.SaveChangesAsync(ct);
+await securityStampStore.InvalidateAsync(user.Id.ToString(), ct);   // ISecurityStampStore, after the commit
+```
+
+| Request | Answer |
+|---|---|
+| no authenticated user | passes, authorization decides |
+| stamp is the current one | passes |
+| other stamp, no stamp claim, no user id, unknown user or user without a stamp | 401 |
+| the source throws or times out | 503 `SessionValidationUnavailable`, never accepted |
+
+| `SecurityStampOptions` | Default | Meaning |
+|---|---|---|
+| `StampClaimType` | `security_stamp` | |
+| `CacheDuration` | 30 seconds | `TimeSpan.Zero` reads the source for every request |
+| `RejectMissingStamp` | `true` | when off, tokens without the claim pass and cannot be revoked; for the time until old tokens have expired |
+| `IsExempt` | none | authenticated requests that are not checked, for example an API key scheme |
+
+**The cache duration is the revocation delay on several servers.** The default cache is in the memory of each server. `InvalidateAsync` drops the stamp at once, but only on the server that runs it; the other servers accept a revoked token for up to `CacheDuration`. Use the Redis store, a shorter duration or `TimeSpan.Zero` when that is too long.
+
+A stamp that is being read while `InvalidateAsync` runs is not put in the cache, it is read again.
+
+Pitfalls:
+
+- Call `InvalidateAsync` after the commit. Before it, another request reads the old stamp again and caches it. If the call is forgotten or throws, old tokens work for up to `CacheDuration`.
+- Do not put `MilvaUser.SecurityStamp` in the token, it must not reach clients. Use a separate random column.
+- The source must read the primary database. A replica that lags returns the old stamp after the invalidation.
+- Before `UseAuthorization`, users of schemes other than the default one are not authenticated yet and would pass unchecked.
+- An endpoint that ends the pipeline before the middleware is not checked.
+- A client that sends its revoked token to the login endpoint gets 401 there too. Exempt the endpoint with `IsExempt`, for example `context.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() != null`. Such endpoints must not trust `ICurrentUser` then.
+- Open connections (SignalR, WebSocket) are checked only when they are opened. Close them yourself.
+- The refresh endpoint must compare the stamp as well, otherwise a refresh token creates a new valid access token.
 
 ## HTTP helpers
 
