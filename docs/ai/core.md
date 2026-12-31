@@ -3,7 +3,7 @@
 Base types shared by the other packages: exceptions, entity and DTO bases, helpers, abstractions, lazy resolution.
 
 **Use** for domain entities, business errors and small utilities before writing your own.
-**Do not use** it expecting an implementation of `IMilvaLogger`: none is shipped. The exception middleware is in [middlewares.md](middlewares.md).
+**Do not use** it expecting an exception middleware: it is in [middlewares.md](middlewares.md).
 
 ## Registration
 
@@ -16,7 +16,8 @@ using Milvasoft.Core.EntityBases.Concrete.Auditing;
 
 services.AddMilvaLazy();                                  // makes Lazy<TService> injectable
 services.ConfigureCurrentMilvaJsonSerializerOptions();    // serializer options used by ToJson/ToObject
-services.AddSingleton<IMilvaLogger, MyMilvaLogger>();     // your implementation
+services.AddMilvaDefaultLogger();                         // IMilvaLogger over ILogger, unless one is registered
+// or your implementation: services.AddSingleton<IMilvaLogger, MyMilvaLogger>();
 ```
 
 ## Types
@@ -65,5 +66,6 @@ public static void EnsureInStock(int stock)
 
 - Overload trap: `new MilvaUserFriendlyException("Key", 5)` treats `5` as an exception code, not a format argument. A `bool` second argument means `useLocalizerKey`. Pass format arguments as `new object[] { 5 }`.
 - `MilvaUserFriendlyException` carries a key, not a translated text. Translate it where you catch it.
-- `IMilvaLogger` has no default implementation. Log interception silently does nothing without one, and `MilvaTokenManager` cannot be created without one.
+- `IMilvaLogger` is not registered automatically. Without it log interception silently does nothing, and `MilvaTokenManager` cannot be created: call `AddMilvaDefaultLogger()` or register your own.
+- `MilvaDefaultLogger` writes `Log`/`LogAsync` entries as `Information`, `Verbose` as `Trace` and `Fatal` as `Critical`; templates follow `Microsoft.Extensions.Logging`.
 - Configuration binding in Milvasoft packages reads sections under `Milvasoft:`.

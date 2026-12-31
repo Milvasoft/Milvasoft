@@ -9,11 +9,11 @@ User management primitives without ASP.NET Core Identity stores: password hashin
 
 ```csharp
 using Milvasoft.Identity.Builder;
-using Milvasoft.Core.Abstractions;
+using Milvasoft.Core;                  // AddMilvaDefaultLogger
 using Milvasoft.Identity.Abstract;
 using Milvasoft.Identity.Concrete.Entity;
 
-services.AddSingleton<IMilvaLogger, MyMilvaLogger>();     // required by MilvaTokenManager
+services.AddMilvaDefaultLogger();                         // MilvaTokenManager needs an IMilvaLogger
 
 var identity = services.AddMilvaIdentity<User, int>(configuration)
                        .WithOptions(options =>

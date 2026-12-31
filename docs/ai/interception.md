@@ -33,7 +33,7 @@ and only then can `PostConfigureInterceptionOptions(o => o.Cache.CacheKeyConfigu
 
 | Attribute | Effect | Needs |
 |---|---|---|
-| `[Log]` | logs arguments, result, duration, exception | `IMilvaLogger` registered |
+| `[Log]` | logs arguments, result, duration, exception | `IMilvaLogger` registered (`AddMilvaDefaultLogger()` of [core.md](core.md) or your own) |
 | `[Cache("key")]`, `[Cache("key", 60)]` | caches the return value, seconds (default 300) | `CacheAccessorType` and that accessor registered |
 | `[Response]` | metadata and message translation | `WithResponseInterceptor` |
 | `[ActivityStarter]`, `[ActivityStarter("name")]` | starts an `Activity` | `WithActivityInterceptor` |
