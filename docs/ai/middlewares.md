@@ -1,0 +1,75 @@
+# Milvasoft.Middlewares
+
+ASP.NET Core middlewares: exception handling and response time header.
+
+**Use** to return every error in the response envelope without leaking its details.
+**Do not use** `UseMilvaExceptionHandling` together with `UseExceptionHandler` for the same requests: pick one.
+
+## Registration
+
+```csharp
+using Milvasoft.Middlewares;                     // AddMilvaExceptionHandling, UseMilva...
+using Milvasoft.Middlewares.ExceptionHandling;   // ExceptionMapping
+
+builder.Services.AddMilvaExceptionHandling();    // optional, only needed to change options
+
+app.UseMilvaResponseTimeCalculator();            // X-Response-Time-ms header, also on error responses
+app.UseMilvaExceptionHandling();                 // early: handles what the following middlewares throw
+app.UseAuthentication();
+app.UseAuthorization();
+```
+
+## What the client gets
+
+The body is `Response` ([components-rest.md](components-rest.md)) with `isSuccess: false`, the status code and one message. `Cache-Control` is `no-store`.
+
+| Exception | Status code | Message |
+|---|---|---|
+| `MilvaUserFriendlyException` | see below | localized with `IMilvaLocalizer` when registered, otherwise the text of the exception |
+| `MilvaUserFriendlyException` without a message | see below | key from `StatusCodeMessageKeys` (401, 403, 419, 429), otherwise `Failed` |
+| `BadHttpRequestException` | its own | as above |
+| anything else | 500 | `UnhandledException`, fallback `UnhandledExceptionFallbackMessage` |
+
+Status code of a `MilvaUserFriendlyException`: the status of the response if it is already 400 or higher; otherwise from the `MilvaException` code (`NotLoggedInUser` 401; `CannotFindEntity` 404; `AddingNewEntityWithExistsId`, `DeletingEntityWithRelations`, `AnotherLoginExists`, `CannotUpdateOrDeleteDefaultRecord` 409); otherwise 400.
+
+Exception type, message, inner exceptions and stack trace are not written in any environment unless `IncludeExceptionDetails` is set.
+
+## Options
+
+| `ExceptionHandlingOptions` | Default | Meaning |
+|---|---|---|
+| `IncludeExceptionDetails` | `false` | adds an `ExceptionDetails` message with `exception.ToString()`; development only |
+| `ExceptionResolver` | none | `Func<Exception, ExceptionMapping>`: status code and message key for your exceptions; `null` keeps the default handling |
+| `ResponseWriter` | JSON envelope | `Func<HttpContext, Response, Task>`: writes another body, for example for endpoints of a third party |
+| `UnhandledExceptionMessageKey` | `UnhandledException` | localizer key of unhandled errors |
+| `UnhandledExceptionFallbackMessage` | general English text | used when there is no resource |
+| `StatusCodeMessageKeys` | 401, 403, 419, 429 | keys of exceptions without a message |
+| `LoggedHeaders` | `Accept`, `Content-Type`, `User-Agent` and similar | values of other headers are logged as `***` |
+| `SensitiveNameFragments`, `SensitiveNames` | `password`, `token`, `secret`, `code`, ... | query and route values with such names are logged as `***` |
+
+## Example
+
+```csharp
+builder.Services.AddMilvaExceptionHandling(options =>
+{
+    options.IncludeExceptionDetails = builder.Environment.IsDevelopment();
+
+    // Unique constraint violation of the database.
+    options.ExceptionResolver = exception => exception is DbUpdateException { InnerException: DbException { SqlState: "23505" } }
+        ? new ExceptionMapping(StatusCodes.Status409Conflict, "DuplicateRecord")
+        : null;
+});
+```
+
+## Logging
+
+- One entry per failed request with status code, trace id, method, path, query string and headers: `Error` for 500 and higher, `Debug` for `MilvaUserFriendlyException`, `Warning` otherwise.
+- Request bodies are not read or logged.
+- A request the client aborted is logged at `Debug` and ends with 499.
+
+## Pitfalls
+
+- Once the response has started (streaming) it cannot be rewritten: the exception is logged and rethrown.
+- Masking works on names. A sensitive value under another name, or inside a path that is not a route value, is logged: add the name to the options.
+- The exception itself is logged as it is. Do not put secrets in exception messages.
+- The package references `Milvasoft.Components.Rest` for the envelope.

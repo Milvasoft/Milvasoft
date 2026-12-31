@@ -3,7 +3,7 @@
 Base types shared by the other packages: exceptions, entity and DTO bases, helpers, abstractions, lazy resolution.
 
 **Use** for domain entities, business errors and small utilities before writing your own.
-**Do not use** it expecting implementations of `IMilvaLogger` or an exception middleware: neither is shipped.
+**Do not use** it expecting an implementation of `IMilvaLogger`: none is shipped. The exception middleware is in [middlewares.md](middlewares.md).
 
 ## Registration
 

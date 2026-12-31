@@ -24,6 +24,7 @@ Read the page in `docs/ai/` before using a package; it saves reading the source.
 | OpenAPI document transformers | `Components.OpenApi` | `AddMilvaTransformers()` | [openapi](docs/ai/components-openapi.md) |
 | Files in AWS S3 | `Storage.S3` | `IS3Provider` | [s3](docs/ai/storage-s3.md) |
 | Multi tenancy | `MultiTenancy`, `MultiTenancy.EfCore` | `ITenantContext`, `MilvaMultiTenancyDbContext` | [multitenancy](docs/ai/multitenancy.md) |
+| Exception handling, response time header | `Middlewares` | `AddMilvaExceptionHandling()`, `UseMilvaExceptionHandling()` | [middlewares](docs/ai/middlewares.md) |
 | Anything else (crypto, local/Azure storage, mail, push, MongoDB, expression builder, attributes) | see page | | [other](docs/ai/other-packages.md) |
 
 Before writing a helper in an application, check this table and the matching page.

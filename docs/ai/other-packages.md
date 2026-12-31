@@ -79,10 +79,6 @@ No DI helper. `new MilvaMailSender(from, new NetworkCredential(user, password), 
 
 Static API: `ExpoClient.AddBearerAuthorizationHeader(token)`, `ExpoClient.PushSendAsync(PushTicketRequest)`, `ExpoClient.PushGetReceiptsAsync(PushReceiptRequest)`. A non success HTTP status returns `null`.
 
-## Middlewares
-
-`app.UseMilvaResponseTimeCalculator()`.
-
 ## Components.Swagger
 
 Swashbuckle filters: `SwaggerFileOperationFilter`, `ReApplyOptionalRouteParameterOperationFilter`, `SwaggerEndpointExcludeFilter`, `ReplaceVersionWithExactValueInPathFilter`, `[SwaggerExclude]`. For built in OpenAPI use [components-openapi.md](components-openapi.md).
