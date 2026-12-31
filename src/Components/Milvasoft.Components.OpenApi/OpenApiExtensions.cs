@@ -1,8 +1,10 @@
 ﻿using Microsoft.AspNetCore.OpenApi;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.OpenApi;
 using Milvasoft.Components.OpenApi.DocumentTransformers;
 using Milvasoft.Components.OpenApi.OperationTransformers;
 using Milvasoft.Components.OpenApi.SchemaTransformers;
+using Milvasoft.Components.Rest.Request;
 using System.Reflection;
 
 namespace Milvasoft.Components.OpenApi;
@@ -80,8 +82,23 @@ public static class OpenApiExtensions
     /// <remarks>
     /// Endpoints marked with <see cref="Attributes.OpenApiExcludeAttribute"/> are excluded through <see cref="OpenApiOptions.ShouldInclude"/> (combined with an existing predicate).
     /// </remarks>
-    public static OpenApiOptions AddMilvaTransformers(this OpenApiOptions options)
+    public static OpenApiOptions AddMilvaTransformers(this OpenApiOptions options) => options.AddMilvaTransformers(configureRequestHeaders: null);
+
+    /// <summary>
+    /// Adds Milva OpenApi transformers.
+    /// </summary>
+    /// <param name="options"></param>
+    /// <param name="configureRequestHeaders">Configures the request headers documented on controller actions. Null keeps the defaults.</param>
+    /// <returns></returns>
+    /// <remarks>
+    /// Endpoints marked with <see cref="Attributes.OpenApiExcludeAttribute"/> are excluded through <see cref="OpenApiOptions.ShouldInclude"/> (combined with an existing predicate).
+    /// </remarks>
+    public static OpenApiOptions AddMilvaTransformers(this OpenApiOptions options, Action<RequestHeaderOptions> configureRequestHeaders)
     {
+        var requestHeaderOptions = new RequestHeaderOptions();
+
+        configureRequestHeaders?.Invoke(requestHeaderOptions);
+
         var shouldInclude = options.ShouldInclude;
 
         options.ShouldInclude = description => !OpenApiExcludeTransformer.IsExcluded(description) && (shouldInclude?.Invoke(description) ?? true);
@@ -93,7 +110,7 @@ public static class OpenApiExtensions
 
         // Operation
         options.AddOperationTransformer<XmlCommentsTransformer>();
-        options.AddOperationTransformer<RequestHeaderTransformer>();
+        options.AddOperationTransformer(new RequestHeaderTransformer(requestHeaderOptions));
 
         // Schema
         options.AddSchemaTransformer<XmlCommentsTransformer>();
@@ -101,4 +118,23 @@ public static class OpenApiExtensions
 
         return options;
     }
+
+    /// <summary>
+    /// Adds an example to the schemas of <see cref="ListRequest"/> and the types derived from it.
+    /// </summary>
+    /// <param name="options"></param>
+    /// <param name="example">Example to show. Null uses an example that filters, sorts and aggregates on the <c>Id</c> property.</param>
+    /// <returns></returns>
+    public static OpenApiOptions AddMilvaListRequestExamples(this OpenApiOptions options, ListRequest example = null)
+        => options.AddSchemaTransformer(new ExampleSchemaTransformer(example));
+
+    /// <summary>
+    /// Sets the API information (title, version, description, contact, license) of the document.
+    /// </summary>
+    /// <param name="options"></param>
+    /// <param name="info">API information. The generated title and version are kept when they are empty here.</param>
+    /// <returns></returns>
+    /// <exception cref="ArgumentNullException">Thrown when <paramref name="info"/> is null.</exception>
+    public static OpenApiOptions AddMilvaApiInfo(this OpenApiOptions options, OpenApiInfo info)
+        => options.AddDocumentTransformer(new ApiInfoTransformer(info));
 }

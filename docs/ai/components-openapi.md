@@ -11,12 +11,19 @@ Transformers for `Microsoft.AspNetCore.OpenApi` documents.
 using Milvasoft.Components.OpenApi;
 using Milvasoft.Components.OpenApi.Attributes;
 using Milvasoft.Components.Rest.MilvaResponse;
+using Microsoft.OpenApi;
 
 services.AddXmlComponentsForOpenApi(typeof(Program).Assembly);   // needs GenerateDocumentationFile
-services.AddOpenApi("v1", options => options.AddMilvaTransformers());
+services.AddOpenApi("v1", options => options.AddMilvaTransformers()
+                                            .AddMilvaListRequestExamples()
+                                            .AddMilvaApiInfo(new OpenApiInfo { Title = "Products API", Version = "1.0" }));
 
 app.MapOpenApi();
 ```
+
+- `AddMilvaListRequestExamples(ListRequest example = null)`: example for `ListRequest` and derived types, written with the JSON options of the API. The default example uses the `Id` property.
+- `AddMilvaApiInfo(OpenApiInfo info)`: replaces the document info; an empty title or version keeps the generated one.
+- `AddMilvaTransformers(headers => { headers.DefaultLanguage = "en-US"; headers.ExcludedControllerNamePrefixes = ["Health"]; })` changes the request header defaults.
 
 ## What `AddMilvaTransformers()` adds
 
@@ -49,6 +56,6 @@ public class ProductsController : ControllerBase
 ## Pitfalls
 
 - `[OpenApiExclude]` only hides the endpoint from the document. It stays callable; protect it with authorization.
-- The header defaults cannot be configured; add your own transformer to override them.
-- Controllers whose name starts with `Weather` get no extra headers.
+- Controllers whose name starts with `Weather` get no extra headers, unless you change `ExcludedControllerNamePrefixes`.
+- `AddMilvaListRequestExamples` does not replace an example a schema already has, and leaves out properties that derived types add.
 - Without a generated XML file next to the assembly the summaries are simply missing.
