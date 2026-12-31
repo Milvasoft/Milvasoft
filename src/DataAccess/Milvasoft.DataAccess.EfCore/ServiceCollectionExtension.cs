@@ -35,6 +35,7 @@ public static class ServiceCollectionExtension
     /// <param name="services"></param>
     /// <param name="configurationManager"></param>
     /// <returns></returns>
+    /// <exception cref="MilvaDeveloperException">Thrown when the configuration section is missing or empty.</exception>
     public static IServiceCollection ConfigureMilvaDataAccess(this IServiceCollection services, IConfigurationManager configurationManager)
     {
         if (configurationManager == null)
@@ -42,11 +43,12 @@ public static class ServiceCollectionExtension
 
         var section = configurationManager.GetSection(DataAccessConfiguration.SectionName);
 
+        var options = section.Get<DataAccessConfiguration>()
+                      ?? throw new MilvaDeveloperException($"The '{DataAccessConfiguration.SectionName}' configuration section is missing or empty. Please add it or use the ConfigureMilvaDataAccess overload that takes an action.");
+
         services.AddOptions<DataAccessConfiguration>()
                         .Bind(section)
                         .ValidateDataAnnotations();
-
-        var options = section.Get<DataAccessConfiguration>();
 
         services.ConfigureMilvaDataAccess(dataAccessConfiguration: (opt) =>
         {

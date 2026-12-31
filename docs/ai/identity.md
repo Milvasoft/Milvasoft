@@ -82,7 +82,7 @@ public static string SignIn(IMilvaUserManager<User, int> users, IMilvaTokenManag
 
 ## Pitfalls
 
-- `Token.TokenValidationParameters` is null by default: set it, or `WithOptions` throws.
+- `Token.TokenValidationParameters` is null by default: set it, or `WithOptions` throws `MilvaDeveloperException`. So does a missing `Milvasoft:Identity` section.
 - `ConfigureForCreate` and the other manager methods do not save anything.
 - Password defaults: 6 characters, digit, lower, upper and symbol required. Lockout: 5 attempts, 5 minutes.
 - `Token.UseUtcForDateTimes` is false by default.

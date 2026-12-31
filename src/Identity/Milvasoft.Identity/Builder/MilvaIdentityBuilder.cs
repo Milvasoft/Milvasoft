@@ -86,6 +86,7 @@ public class MilvaIdentityBuilder<TUser, TKey> where TUser : MilvaUser<TKey> whe
     /// </summary>
     /// <param name="identityOptions">An action to configure the <see cref="MilvaIdentityOptions"/>.</param>
     /// <returns></returns>
+    /// <exception cref="MilvaDeveloperException">Thrown when the action is null or it does not set the token validation parameters.</exception>
     public MilvaIdentityBuilder<TUser, TKey> WithOptions(Action<MilvaIdentityOptions> identityOptions)
     {
         if (identityOptions == null)
@@ -95,7 +96,7 @@ public class MilvaIdentityBuilder<TUser, TKey> where TUser : MilvaUser<TKey> whe
 
         identityOptions.Invoke(config);
 
-        config.Token.TokenValidationParameters.IssuerSigningKey = config.Token.GetSecurityKey();
+        SetIssuerSigningKey(config);
 
         _services.AddSingleton(config);
 
@@ -108,6 +109,7 @@ public class MilvaIdentityBuilder<TUser, TKey> where TUser : MilvaUser<TKey> whe
     /// Adds and configures the identity system for the specified User and Role types.
     /// </summary>
     /// <returns></returns>
+    /// <exception cref="MilvaDeveloperException">Thrown when the configuration section or its token validation parameters are missing.</exception>
     public MilvaIdentityBuilder<TUser, TKey> WithOptions()
     {
         if (_configurationManager == null)
@@ -115,13 +117,14 @@ public class MilvaIdentityBuilder<TUser, TKey> where TUser : MilvaUser<TKey> whe
 
         var section = _configurationManager.GetSection(MilvaIdentityOptions.SectionName);
 
+        var options = section.Get<MilvaIdentityOptions>()
+                      ?? throw new MilvaDeveloperException($"The '{MilvaIdentityOptions.SectionName}' configuration section is missing or empty. Please add it or use the WithOptions overload that takes an action.");
+
+        SetIssuerSigningKey(options);
+
         _services.AddOptions<MilvaIdentityOptions>()
                  .Bind(section)
                  .ValidateDataAnnotations();
-
-        var options = section.Get<MilvaIdentityOptions>();
-
-        options.Token.TokenValidationParameters.IssuerSigningKey = options.Token.GetSecurityKey();
 
         _services.PostConfigure<MilvaIdentityOptions>(opt =>
         {
@@ -169,5 +172,21 @@ public class MilvaIdentityBuilder<TUser, TKey> where TUser : MilvaUser<TKey> whe
         });
 
         return this;
+    }
+
+    /// <summary>
+    /// Sets the issuer signing key of the token validation parameters from the configured key.
+    /// </summary>
+    /// <param name="options"></param>
+    /// <exception cref="MilvaDeveloperException">Thrown when the token options or the token validation parameters are not configured.</exception>
+    private static void SetIssuerSigningKey(MilvaIdentityOptions options)
+    {
+        if (options.Token == null)
+            throw new MilvaDeveloperException("Please configure Token of the identity options.");
+
+        if (options.Token.TokenValidationParameters == null)
+            throw new MilvaDeveloperException("Please configure Token.TokenValidationParameters of the identity options.");
+
+        options.Token.TokenValidationParameters.IssuerSigningKey = options.Token.GetSecurityKey();
     }
 }

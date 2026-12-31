@@ -43,7 +43,7 @@ services.AddScoped(typeof(AppRepository<>));
 Namespaces: `Milvasoft.DataAccess.EfCore`, `.Configuration`, `.DbContextBase`, `.Utils`, `.Utils.Enums`, `.RepositoryBase.Abstract`.
 `BaseRepository` is in `Milvasoft.Helpers.DataAccess.EfCore.Concrete`.
 
-`ConfigureMilvaDataAccess(builder.Configuration)` binds `Milvasoft:DataAccess` instead. The section must exist.
+`ConfigureMilvaDataAccess(builder.Configuration)` binds `Milvasoft:DataAccess` instead. The section must exist (`MilvaDeveloperException` otherwise).
 Only after that overload, `PostConfigureMilvaDataAccess(c => c.GetCurrentUserNameMethod = ...)` works.
 
 ## Repository methods (`IBaseRepository<TEntity>`)

@@ -58,6 +58,7 @@ public static class ResxLocalizationExtensions
     /// </summary>
     /// <param name="builder"></param>
     /// <returns></returns>
+    /// <exception cref="MilvaDeveloperException">Thrown when the configuration section is missing or empty.</exception>
     public static LocalizationBuilder WithResxManager<TResource>(this LocalizationBuilder builder)
     {
         if (builder.ConfigurationManager == null)
@@ -65,11 +66,12 @@ public static class ResxLocalizationExtensions
 
         var section = builder.ConfigurationManager.GetSection(ResxLocalizationOptions.SectionName);
 
+        var options = section.Get<ResxLocalizationOptions>()
+                      ?? throw new MilvaDeveloperException($"The '{ResxLocalizationOptions.SectionName}' configuration section is missing or empty. Please add it or use the WithResxManager overload that takes an action.");
+
         builder.Services.AddOptions<ResxLocalizationOptions>()
                         .Bind(section)
                         .ValidateDataAnnotations();
-
-        var options = section.Get<ResxLocalizationOptions>();
 
         builder.WithResxManager<TResource>(localizationOptions: (opt) =>
         {
