@@ -1,7 +1,8 @@
 namespace Milvasoft.Middlewares.Idempotency;
 
 /// <summary>
-/// Localizer keys of the errors of <see cref="MilvaIdempotentAttribute"/>.
+/// Default localizer keys of the errors of <see cref="MilvaIdempotentAttribute"/>. <see cref="IdempotencyOptions"/> can replace
+/// <see cref="KeyReused"/> and <see cref="InProgress"/>.
 /// </summary>
 public static class IdempotencyMessageKeys
 {

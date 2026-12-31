@@ -161,6 +161,7 @@ public class ExceptionHandlingCustomizationTests
     [InlineData(403, "whatever", "Forbidden")]
     [InlineData(403, "~Locked", "Locked")]
     [InlineData(419, "ignored", "SessionTimeout")]
+    [InlineData(503, "IdempotencyStoreUnavailable", "IdempotencyStoreUnavailable")]
     public async Task ApplicationContract_WithPresetStatusCode_ShouldKeepItAndChooseTheKey(int presetStatusCode, string exceptionMessage, string expectedMessage)
     {
         // Act
@@ -313,6 +314,8 @@ public class ExceptionHandlingCustomizationTests
                 401 => new ExceptionMapping(401, custom ?? "Unauthorized"),
                 403 => new ExceptionMapping(403, custom ?? "Forbidden"),
                 419 => new ExceptionMapping(419, "SessionTimeout"),
+                // Set by the other parts of the package, for example 503 when a store cannot be reached.
+                >= 400 and var statusCode => new ExceptionMapping(statusCode, exception.Message),
                 _ => new ExceptionMapping(StatusCodeOf(exception.Message), exception.Message)
                 {
                     MessageArguments = ((MilvaUserFriendlyException)exception).ExceptionObject

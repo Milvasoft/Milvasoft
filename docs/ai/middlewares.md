@@ -90,6 +90,7 @@ builder.Services.AddMilvaExceptionHandling(options =>
                 401 => new ExceptionMapping(401, custom ?? "Unauthorized"),
                 403 => new ExceptionMapping(403, custom ?? "Forbidden"),
                 419 => new ExceptionMapping(419, "SessionTimeout"),
+                >= 400 and var statusCode => new ExceptionMapping(statusCode, exception.Message),   // set by idempotency and security stamps
                 _ => new ExceptionMapping(ResponseStatusCodes.FromKey(exception.Message), exception.Message) { MessageArguments = userFriendly.ExceptionObject }
             };
         }
@@ -136,7 +137,7 @@ builder.Services.AddMilvaExceptionHandling(options =>
 static DbException FindDbException(Exception exception) => exception as DbException ?? exception.InnerException as DbException;
 ```
 
-Keep the last four safety settings (`ResponseCacheControl`, `HandleClientAbortAsError`, `RethrowWhenResponseStarted`, the sensitive names) at their defaults unless something depends on the old behaviour.
+`ResponseCacheControl`, `HandleClientAbortAsError`, `RethrowWhenResponseStarted` and the sensitive names are safer with their defaults. Change them only when something depends on the old behaviour.
 
 ## Idempotent actions
 
@@ -189,8 +190,80 @@ The client creates one key per user action (a UUID) and sends it in `Idempotency
 | `StoreFailureBehavior` | `Reject` | `Proceed` runs the action without protection |
 | `ScopeResolver` | none | adds a part to the key, for example the selected organization |
 | `StoredHeaders` | `Location` | response headers that are replayed |
+| `KeyReusedStatusCode`, `KeyReusedMessageKey` | 422, `IdempotencyKeyReused` | answer to the same key with another request |
+| `InProgressStatusCode`, `InProgressMessageKey` | 409, `IdempotentRequestInProgress` | answer while the first request runs |
+| `ClientKeyValidator` | none | `Func<string, bool>`: an additional check of the key; `false` is answered with 400 |
+| `KeyFactory` | hash, see above | `Func<IdempotencyRequestContext, string>`: the key of the store; `null` runs the request without protection |
+| `FingerprintFactory` | hash of path, query string and body | what must be equal in a repeated request |
 
 `Reject` is the default because the client sent a key to avoid a second payment or order. A 503 has no side effect and can be repeated with the same key; running without the store could do the work twice.
+
+A `KeyFactory` must put the user id in the key (and the tenant, when user ids are only unique within a tenant), otherwise a user gets the response of another one. What a `FingerprintFactory` leaves out is not compared: a request that differs only there gets the old response.
+
+### To get the behaviour of the project template
+
+One key per user for all endpoints, 409 for another body, keys in a table of the application. The table has the primary key (`UserId`, `Key`).
+
+```csharp
+builder.Services.AddMilvaCurrentUser(o => o.UserIdClaimType = "uid");   // Milvasoft.Identity.Builder
+builder.Services.AddMilvaIdempotency(options =>
+{
+    options.MaxKeyLength = 64;
+    options.ClientKeyValidator = key => key.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+    options.MaxResponseBodySize = 16 * 1024;
+    options.ReservationDuration = TimeSpan.FromSeconds(60);
+    options.KeyReusedStatusCode = StatusCodes.Status409Conflict;
+    options.InProgressMessageKey = "RequestInProgress";
+    options.KeyFactory = request => request.UserId == null ? null : $"{request.UserId}:{request.ClientKey}";
+    options.FingerprintFactory = async (request, cancellationToken) =>
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(Encoding.UTF8.GetBytes($"{request.HttpContext.Request.Method} {request.ActionDescriptor.AttributeRouteInfo?.Template}"));
+
+        var buffer = new byte[8 * 1024];
+        int read;
+
+        while ((read = await request.HttpContext.Request.Body.ReadAsync(buffer, cancellationToken)) > 0)
+            hash.AppendData(buffer, 0, read);
+
+        return Convert.ToHexString(hash.GetHashAndReset());
+    };
+});
+builder.Services.AddScoped<IIdempotencyStore, DatabaseIdempotencyStore>();
+```
+
+The default fingerprint is safer, because it also compares the route values and the query string.
+
+### A store in the database
+
+`IIdempotencyStore` is resolved per request, so it can use a scoped `DbContext`. Reserving must be one atomic statement (PostgreSQL):
+
+```csharp
+public async Task<IdempotencyReservation> ReserveAsync(string key, string fingerprint, TimeSpan duration, CancellationToken cancellationToken = default)
+{
+    var (userId, clientKey) = Split(key);                                   // format of KeyFactory
+    var reservation = IdempotencyReservation.Acquired(key, fingerprint);   // has a new OwnerToken
+
+    var reserved = await _context.Database.ExecuteSqlAsync($"""
+        INSERT INTO "IdempotencyKeys" AS k ("UserId", "Key", "Fingerprint", "OwnerToken", "ExpiresAt")
+        VALUES ({userId}, {clientKey}, {fingerprint}, {reservation.OwnerToken}, now() + {duration})
+        ON CONFLICT ("UserId", "Key") DO UPDATE
+           SET "Fingerprint" = excluded."Fingerprint", "OwnerToken" = excluded."OwnerToken", "ExpiresAt" = excluded."ExpiresAt",
+               "StatusCode" = NULL, "ContentType" = NULL, "Body" = NULL, "Headers" = NULL
+         WHERE k."ExpiresAt" < now()
+        """, cancellationToken);
+
+    if (reserved == 1)
+        return reservation;
+
+    // Read the row: IdempotencyReservation.InProgress(key, row.Fingerprint) or .Completed(key, row.Fingerprint, response).
+}
+```
+
+- `CompleteAsync` updates and `ReleaseAsync` deletes only the row with the `OwnerToken` of the reservation and without a response. Both return whether a row was changed.
+- `Body` is null when the response was too large. Store that, so that a repeated request does not run again.
+- Do not run the statements in the transaction of the action, and delete expired rows with a job.
+- The whole store is in the tests: `DatabaseIdempotencyStoreTests`.
 
 Pitfalls:
 

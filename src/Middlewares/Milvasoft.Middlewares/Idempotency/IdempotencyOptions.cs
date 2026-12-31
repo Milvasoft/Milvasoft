@@ -76,4 +76,50 @@ public class IdempotencyOptions
     /// Response headers that are stored and replayed besides the content type. <c>Set-Cookie</c> is never stored, also when it is added here.
     /// </summary>
     public ISet<string> StoredHeaders { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Location" };
+
+    /// <summary>
+    /// Status code of the answer to a key that was used before with another request. Default is 422.
+    /// </summary>
+    public int KeyReusedStatusCode { get; set; } = StatusCodes.Status422UnprocessableEntity;
+
+    /// <summary>
+    /// Localizer key of the answer to a key that was used before with another request.
+    /// </summary>
+    public string KeyReusedMessageKey { get; set; } = IdempotencyMessageKeys.KeyReused;
+
+    /// <summary>
+    /// Status code of the answer while the first request with the key is still running. Default is 409.
+    /// </summary>
+    public int InProgressStatusCode { get; set; } = StatusCodes.Status409Conflict;
+
+    /// <summary>
+    /// Localizer key of the answer while the first request with the key is still running.
+    /// </summary>
+    public string InProgressMessageKey { get; set; } = IdempotencyMessageKeys.InProgress;
+
+    /// <summary>
+    /// Additional check of the key the client sent, for example its characters when a store keeps it as it is. A key it returns false for is
+    /// answered with 400. The length and the visible ASCII characters are always checked first.
+    /// </summary>
+    public Func<string, bool> ClientKeyValidator { get; set; }
+
+    /// <summary>
+    /// Creates the key that is given to the store, for a store with its own key format such as a table with the user id in its primary key.
+    /// By default the key is a hash of the user, the tenant, <see cref="ScopeResolver"/>, the HTTP method, the route and the key of the client.
+    /// </summary>
+    /// <remarks>
+    /// The key decides who gets a stored response. It must contain <see cref="IdempotencyRequestContext.UserId"/>, and the tenant when user
+    /// ids are only unique within a tenant. Without them a user receives the response of another one. <see cref="ScopeResolver"/> is not used.
+    /// Return null to run the request without protection, for example when there is no user id.
+    /// </remarks>
+    public Func<IdempotencyRequestContext, string> KeyFactory { get; set; }
+
+    /// <summary>
+    /// Creates the fingerprint that tells whether a repeated key belongs to the same request. By default it is a hash of the path, the
+    /// query string and the whole body. The body can be read, it is set back to its start afterwards.
+    /// </summary>
+    /// <remarks>
+    /// What is left out is not compared: a request that differs only there gets the stored response of the first one and does not run.
+    /// </remarks>
+    public Func<IdempotencyRequestContext, CancellationToken, Task<string>> FingerprintFactory { get; set; }
 }

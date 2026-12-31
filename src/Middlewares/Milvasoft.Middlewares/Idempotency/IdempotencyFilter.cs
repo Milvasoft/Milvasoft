@@ -45,8 +45,24 @@ internal sealed class IdempotencyFilter(bool required,
             return;
         }
 
-        var key = CreateKey(context, clientKey);
-        var fingerprint = await CreateFingerprintAsync(httpContext);
+        var requestContext = new IdempotencyRequestContext
+        {
+            HttpContext = httpContext,
+            ActionDescriptor = context.ActionDescriptor,
+            UserId = _currentUser.IsAuthenticated && !string.IsNullOrWhiteSpace(_currentUser.UserId) ? _currentUser.UserId : null,
+            ClientKey = clientKey
+        };
+
+        var key = _options.KeyFactory == null ? CreateKey(context, clientKey) : _options.KeyFactory(requestContext);
+
+        // Only a key factory returns null.
+        if (key == null)
+        {
+            await next();
+            return;
+        }
+
+        var fingerprint = await CreateFingerprintAsync(requestContext);
         var reservation = await ReserveAsync(httpContext, key, fingerprint);
 
         if (reservation == null)
@@ -62,12 +78,12 @@ internal sealed class IdempotencyFilter(bool required,
         }
 
         if (!string.Equals(reservation.Fingerprint, fingerprint, StringComparison.Ordinal))
-            httpContext.Response.Throw(StatusCodes.Status422UnprocessableEntity, IdempotencyMessageKeys.KeyReused);
+            httpContext.Response.Throw(_options.KeyReusedStatusCode, _options.KeyReusedMessageKey);
 
         if (reservation.State == IdempotencyReservationState.InProgress)
         {
             SetRetryAfter(httpContext);
-            httpContext.Response.Throw(StatusCodes.Status409Conflict, IdempotencyMessageKeys.InProgress);
+            httpContext.Response.Throw(_options.InProgressStatusCode, _options.InProgressMessageKey);
         }
 
         if (reservation.Response.Body == null)
@@ -86,8 +102,11 @@ internal sealed class IdempotencyFilter(bool required,
 
         var key = values.Count == 1 ? values[0] : null;
 
-        // The key is only hashed, so every visible ASCII character is accepted.
-        if (string.IsNullOrEmpty(key) || key.Length > _options.MaxKeyLength || key.AsSpan().ContainsAnyExceptInRange('!', '~'))
+        // The key is only hashed by default, so every visible ASCII character is accepted.
+        if (string.IsNullOrEmpty(key)
+            || key.Length > _options.MaxKeyLength
+            || key.AsSpan().ContainsAnyExceptInRange('!', '~')
+            || _options.ClientKeyValidator?.Invoke(key) == false)
             httpContext.Response.Throw(StatusCodes.Status400BadRequest, IdempotencyMessageKeys.InvalidKey);
 
         return key;
@@ -124,36 +143,45 @@ internal sealed class IdempotencyFilter(bool required,
         return hash.GetHash();
     }
 
+    private async Task<string> CreateFingerprintAsync(IdempotencyRequestContext context)
+    {
+        var request = context.HttpContext.Request;
+
+        request.EnableBuffering();
+
+        var fingerprint = _options.FingerprintFactory == null
+            ? await HashRequestAsync(request)
+            : await _options.FingerprintFactory(context, context.HttpContext.RequestAborted);
+
+        request.Body.Position = 0;
+
+        return fingerprint;
+    }
+
     /// <summary>
     /// Hashes the path, which contains the route values, the query string and the whole body.
     /// </summary>
-    private static async Task<string> CreateFingerprintAsync(HttpContext httpContext)
+    private static async Task<string> HashRequestAsync(HttpRequest request)
     {
-        var request = httpContext.Request;
-
         using var hash = new FieldHasher();
 
         hash.Append($"{request.PathBase.Value}{request.Path.Value}");
         hash.Append(request.QueryString.Value);
 
         // The body is always read. A request without Content-Length can have one, with HTTP/2 also without Transfer-Encoding.
-        request.EnableBuffering();
-
         var buffer = ArrayPool<byte>.Shared.Rent(_bodyBufferSize);
 
         try
         {
             int read;
 
-            while ((read = await request.Body.ReadAsync(buffer.AsMemory(), httpContext.RequestAborted)) > 0)
+            while ((read = await request.Body.ReadAsync(buffer.AsMemory(), request.HttpContext.RequestAborted)) > 0)
                 hash.AppendRaw(buffer.AsSpan(0, read));
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(buffer);
         }
-
-        request.Body.Position = 0;
 
         return hash.GetHash();
     }

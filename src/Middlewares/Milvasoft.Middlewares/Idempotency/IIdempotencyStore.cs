@@ -7,14 +7,19 @@ namespace Milvasoft.Middlewares.Idempotency;
 /// An implementation must reserve atomically: of the concurrent calls with the same key exactly one gets
 /// <see cref="IdempotencyReservationState.Acquired"/>. Completing and releasing must only affect the reservation of the given owner. When the
 /// store cannot be reached its methods must throw, they must not report a result they do not know.
+/// <para>
+/// The store is resolved from the services of the request, so it can be a scoped service that uses a DbContext. A store in a database keeps the
+/// key as primary key with the fingerprint and the owner token, reserves with <c>INSERT ... ON CONFLICT DO NOTHING</c> and takes over rows
+/// whose duration has ended. Its statements must not be part of a transaction of the action.
+/// </para>
 /// </remarks>
 public interface IIdempotencyStore
 {
     /// <summary>
     /// Reserves the key, or returns what is stored for it.
     /// </summary>
-    /// <param name="key">Key of the request. It is a hash and does not contain the text the client sent.</param>
-    /// <param name="fingerprint">Hash of the request, stored with the reservation.</param>
+    /// <param name="key">Key of the request. It is a hash and does not contain the text the client sent, unless <see cref="IdempotencyOptions.KeyFactory"/> creates it.</param>
+    /// <param name="fingerprint">Hash of the request, or the result of <see cref="IdempotencyOptions.FingerprintFactory"/>. Stored with the reservation.</param>
     /// <param name="duration">The reservation is dropped after this time if it is neither completed nor released.</param>
     /// <param name="cancellationToken">Cancels the operation before the key is reserved.</param>
     /// <returns>The state of the key.</returns>

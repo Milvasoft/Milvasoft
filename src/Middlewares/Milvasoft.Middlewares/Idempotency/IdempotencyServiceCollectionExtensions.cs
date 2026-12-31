@@ -26,6 +26,8 @@ public static class IdempotencyServiceCollectionExtensions
                          $"{nameof(IdempotencyOptions)}: the header name must be set and the limits must not be negative.")
                .Validate(o => o.ReservationDuration > TimeSpan.Zero && o.RetentionPeriod > TimeSpan.Zero && o.RetryAfter >= TimeSpan.Zero,
                          $"{nameof(IdempotencyOptions)}: the durations must be positive.")
+               .Validate(o => o.KeyReusedStatusCode is >= 400 and < 500 && o.InProgressStatusCode is >= 400 and < 500,
+                         $"{nameof(IdempotencyOptions)}: the status codes must be client errors (4xx).")
                .ValidateOnStart();
 
         return services.AddMilvaCurrentUser();
