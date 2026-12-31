@@ -46,6 +46,26 @@ An empty name returns, without calling the handler:
 }
 ```
 
+## Rules
+
+`using Milvasoft.Components.CQRS.Validation.Rules;`
+
+| Rule | Valid when |
+|---|---|
+| `E164PhoneNumber()` | `+`, country code and number, 7 to 15 digits |
+| `HttpUrl()` | absolute `http` or `https` address without white space |
+| `Slug()` | lower case ASCII letters and digits with single hyphens between them |
+| `NotInReservedRange(lower, upper)` | a number is `<= lower` or `>= upper`, for reserved ids |
+| `Required(localizer, fieldKey, messageKey = "CannotBeEmpty")` | not empty; message is `localizer[messageKey, localizer[fieldKey]]` |
+| `MustHaveNoError(getError)` | `getError(value)` returns null; otherwise its result is the message |
+
+The first three accept null, add `NotEmpty()` when the value is required. For emails use `EmailAddress()` of FluentValidation. Default messages are English; `WithMessage("ResourceKey")` replaces them with a localized one.
+
+```csharp
+RuleFor(c => c.Phone).Required(localizer, "PhoneNumber").E164PhoneNumber().WithMessage("InvalidPhoneNumber");
+RuleFor(c => c.Password).MustHaveNoError(userManager.ValidatePassword);   // Milvasoft.Identity returns resource keys
+```
+
 ## Behaviour
 
 - Supported responses: `Response`, `Response<T>`, `ListResponse<T>`, `CursorListResponse<T>` and other non-abstract types that derive from `Response` and have a parameterless constructor. For any other response type a `MilvaUserFriendlyException` with the first error is thrown.
