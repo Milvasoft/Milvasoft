@@ -72,7 +72,9 @@ public class MilvaExceptionHandlingMiddleware(RequestDelegate next,
         {
             await _next(context);
         }
-        catch (Exception ex) when (ex is OperationCanceledException or IOException && context.RequestAborted.IsCancellationRequested)
+        catch (Exception ex) when (!_options.HandleClientAbortAsError
+                                   && ex is OperationCanceledException or IOException
+                                   && context.RequestAborted.IsCancellationRequested)
         {
             _logger.LogDebug("The request was aborted by the client. TraceId: {TraceId}", GetTraceId(context));
 
@@ -83,13 +85,16 @@ public class MilvaExceptionHandlingMiddleware(RequestDelegate next,
         {
             var mapping = Resolve(context, ex);
 
-            Log(context, ex, mapping.StatusCode);
+            WriteLog(context, ex, mapping);
 
             if (context.Response.HasStarted)
             {
                 _logger.LogWarning("The response has already started, the error response cannot be written. TraceId: {TraceId}", GetTraceId(context));
 
-                throw;
+                if (_options.RethrowWhenResponseStarted)
+                    throw;
+
+                return;
             }
 
             var feature = new ExceptionHandlerFeature { Error = ex, Path = context.Request.Path };
@@ -103,7 +108,7 @@ public class MilvaExceptionHandlingMiddleware(RequestDelegate next,
 
     private ExceptionMapping Resolve(HttpContext context, Exception exception)
     {
-        var mapping = _options.ExceptionResolver?.Invoke(exception);
+        var mapping = _options.ContextExceptionResolver?.Invoke(context, exception) ?? _options.ExceptionResolver?.Invoke(exception);
 
         if (mapping != null)
             return mapping;
@@ -133,6 +138,28 @@ public class MilvaExceptionHandlingMiddleware(RequestDelegate next,
         };
     }
 
+    private void WriteLog(HttpContext context, Exception exception, ExceptionMapping mapping)
+    {
+        if (_options.LogWriter == null)
+        {
+            Log(context, exception, mapping.StatusCode);
+
+            return;
+        }
+
+        try
+        {
+            _options.LogWriter(new ExceptionLogContext(context, exception, mapping, _logger, _options));
+        }
+        catch (Exception ex)
+        {
+            // A failing log writer must hide neither the exception nor the error response.
+            _logger.LogWarning(ex, "The configured log writer failed. TraceId: {TraceId}", GetTraceId(context));
+
+            Log(context, exception, mapping.StatusCode);
+        }
+    }
+
     private void Log(HttpContext context, Exception exception, int statusCode)
     {
         var level = statusCode >= StatusCodes.Status500InternalServerError ? LogLevel.Error
@@ -160,7 +187,8 @@ public class MilvaExceptionHandlingMiddleware(RequestDelegate next,
         foreach (var header in _contentHeaders)
             httpResponse.Headers.Remove(header);
 
-        httpResponse.Headers.CacheControl = "no-store";
+        if (_options.ResponseCacheControl != null)
+            httpResponse.Headers.CacheControl = _options.ResponseCacheControl;
 
         // Drops what was written to a buffered body before the exception.
         if (httpResponse.Body.CanSeek)
@@ -181,9 +209,10 @@ public class MilvaExceptionHandlingMiddleware(RequestDelegate next,
     private ResponseMessage CreateMessage(HttpContext context, Exception exception, ExceptionMapping mapping)
     {
         var userFriendly = exception as MilvaUserFriendlyException;
-        var type = userFriendly != null || mapping.StatusCode < StatusCodes.Status500InternalServerError ? MessageType.Warning : MessageType.Error;
+        var type = mapping.MessageType
+                   ?? (userFriendly != null || mapping.StatusCode < StatusCodes.Status500InternalServerError ? MessageType.Warning : MessageType.Error);
         var key = mapping.MessageKey;
-        object[] arguments = null;
+        var arguments = key == null ? null : mapping.MessageArguments;
 
         if (key == null && userFriendly != null && userFriendly.Message != _emptyExceptionMessage)
         {

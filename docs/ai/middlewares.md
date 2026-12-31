@@ -41,12 +41,20 @@ Exception type, message, inner exceptions and stack trace are not written in any
 |---|---|---|
 | `IncludeExceptionDetails` | `false` | adds an `ExceptionDetails` message with `exception.ToString()`; development only |
 | `ExceptionResolver` | none | `Func<Exception, ExceptionMapping>`: status code and message key for your exceptions; `null` keeps the default handling |
+| `ContextExceptionResolver` | none | `Func<HttpContext, Exception, ExceptionMapping>`: the same with the request, called before `ExceptionResolver` |
 | `ResponseWriter` | JSON envelope | `Func<HttpContext, Response, Task>`: writes another body, for example for endpoints of a third party |
+| `ResponseCacheControl` | `no-store` | `null` keeps the header the action had set; the error can then be cached and returned to others |
 | `UnhandledExceptionMessageKey` | `UnhandledException` | localizer key of unhandled errors |
 | `UnhandledExceptionFallbackMessage` | general English text | used when there is no resource |
 | `StatusCodeMessageKeys` | 401, 403, 419, 429 | keys of exceptions without a message |
+| `HandleClientAbortAsError` | `false` | logs requests the client aborted as errors (500); clients can then fill the error log |
+| `RethrowWhenResponseStarted` | `true` | when off, the client cannot see that a started response is incomplete |
+| `LogWriter` | none | `Action<ExceptionLogContext>`: writes your log entry instead of the default one, or none |
 | `LoggedHeaders` | `Accept`, `Content-Type`, `User-Agent` and similar | values of other headers are logged as `***` |
-| `SensitiveNameFragments`, `SensitiveNames` | `password`, `token`, `secret`, `code`, ... | query and route values with such names are logged as `***` |
+| `LogUnlistedHeaders` | `false` | logs all headers except the ones with a sensitive name; an unknown credential header reaches the log |
+| `SensitiveNameFragments`, `SensitiveNames` | `password`, `token`, `secret`, `code`, ... | query, route and header values with such names are logged as `***` |
+
+`ExceptionMapping` also has `MessageArguments` (values for the message of `MessageKey`) and `MessageType` (otherwise warning below 500 and for user friendly exceptions, error from 500).
 
 ## Example
 
@@ -61,6 +69,74 @@ builder.Services.AddMilvaExceptionHandling(options =>
         : null;
 });
 ```
+
+### To get the behaviour of the project template
+
+Status codes come from the message key, database errors are mapped by their code, messages have no key, only server errors are logged, with the fields of the application. `ResponseStatusCodes.FromKey` and `RequestInfo` belong to the application.
+
+```csharp
+builder.Services.AddMilvaExceptionHandling(options =>
+{
+    options.ContextExceptionResolver = (context, exception) =>
+    {
+        context.Items[nameof(Exception)] = exception;
+
+        if (exception is MilvaUserFriendlyException userFriendly)
+        {
+            var custom = exception.Message.StartsWith('~') ? exception.Message.Trim('~') : null;
+
+            return context.Response.StatusCode switch
+            {
+                401 => new ExceptionMapping(401, custom ?? "Unauthorized"),
+                403 => new ExceptionMapping(403, custom ?? "Forbidden"),
+                419 => new ExceptionMapping(419, "SessionTimeout"),
+                _ => new ExceptionMapping(ResponseStatusCodes.FromKey(exception.Message), exception.Message) { MessageArguments = userFriendly.ExceptionObject }
+            };
+        }
+
+        return FindDbException(exception) switch
+        {
+            null => null,   // 500 UnhandledException
+            { SqlState: "P0001" } seed when seed.Message.Contains("Seed records cannot be") => new ExceptionMapping(409, "DefaultValueCannotModify"),
+            { SqlState: "23505" } => new ExceptionMapping(409, "PostgreDuplicateDataException"),
+            { SqlState: "23503" } => new ExceptionMapping(409, "PostgreBasedException"),
+            _ => new ExceptionMapping(500, "PostgreBasedException") { MessageType = MessageType.Warning }
+        };
+    };
+
+    options.ResponseWriter = (context, response) =>
+    {
+        response.Messages.ForEach(m => m.Key = string.Empty);
+        return context.Response.WriteAsJsonAsync(response);
+    };
+
+    options.UnhandledExceptionFallbackMessage = options.UnhandledExceptionMessageKey;
+    options.ResponseCacheControl = null;
+    options.HandleClientAbortAsError = true;
+    options.RethrowWhenResponseStarted = false;
+
+    // Only these headers are masked.
+    options.LogUnlistedHeaders = true;
+    options.SensitiveNameFragments.Clear();
+    options.SensitiveNames.Clear();
+    options.SensitiveNames.UnionWith(["Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie"]);
+
+    options.LogWriter = log =>
+    {
+        if (log.Exception is MilvaUserFriendlyException || log.Mapping.StatusCode < 500)
+            return;
+
+        var exception = FindDbException(log.Exception) ?? log.Exception;
+        var requestInfo = new RequestInfo { Method = log.HttpContext.Request.Method, Headers = log.Headers, QueryString = log.QueryString };
+
+        log.Logger.LogError("Exception : {Message} {Path}{@RequestInfo}{Exception}", exception.Message, log.Path, requestInfo, exception.ToString());
+    };
+});
+
+static DbException FindDbException(Exception exception) => exception as DbException ?? exception.InnerException as DbException;
+```
+
+Keep the last four safety settings (`ResponseCacheControl`, `HandleClientAbortAsError`, `RethrowWhenResponseStarted`, the sensitive names) at their defaults unless something depends on the old behaviour.
 
 ## Idempotent actions
 
@@ -236,7 +312,9 @@ app.MapMilvaHealthChecks();   // GET /health/live and /health/ready
 ## Logging
 
 - One entry per failed request with status code, trace id, method, path, query string and headers: `Error` for 500 and higher, `Debug` for `MilvaUserFriendlyException`, `Warning` otherwise.
-- Request bodies are not read or logged.
+- Request bodies are not read or logged. `LogWriter` gets the `HttpContext`, so an application that buffers the body can add its own masked fields.
+- `ExceptionLogContext.Headers`, `Path` and `QueryString` are masked, `HttpContext.Request` is not.
+- When `LogWriter` throws, the default entry is written.
 - A request the client aborted is logged at `Debug` and ends with 499.
 
 ## Pitfalls

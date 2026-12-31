@@ -10,11 +10,14 @@ internal static class RequestLogMasker
     internal const string Mask = "***";
 
     /// <summary>
-    /// Headers of the request. Only the values of <see cref="ExceptionHandlingOptions.LoggedHeaders"/> are kept.
+    /// Headers of the request. Only the values of <see cref="ExceptionHandlingOptions.LoggedHeaders"/> are kept, unless
+    /// <see cref="ExceptionHandlingOptions.LogUnlistedHeaders"/> is enabled. Sensitive names are masked in both cases.
     /// </summary>
     internal static Dictionary<string, string> Headers(HttpRequest request, ExceptionHandlingOptions options)
         => request.Headers.ToDictionary(header => header.Key,
-                                        header => options.LoggedHeaders.Contains(header.Key) && !IsSensitive(header.Key, options) ? header.Value.ToString() : Mask,
+                                        header => (options.LogUnlistedHeaders || options.LoggedHeaders.Contains(header.Key)) && !IsSensitive(header.Key, options)
+                                                      ? header.Value.ToString()
+                                                      : Mask,
                                         StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
