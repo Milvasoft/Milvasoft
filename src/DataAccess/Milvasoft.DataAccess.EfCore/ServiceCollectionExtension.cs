@@ -92,12 +92,21 @@ public static class ServiceCollectionExtension
     }
 
     /// <summary>
-    /// Service collection extension for configuring milva specific context features.
+    /// Registers <see cref="IMilvaDbContextBase"/> and <see cref="IContextRepository"/> for <typeparamref name="TContext"/>.
     /// </summary>
+    /// <remarks>
+    /// When <typeparamref name="TContext"/> is registered as scoped (AddDbContext, AddDbContextPool, AddDbContextFactory or a scoped factory delegate),
+    /// <see cref="IMilvaDbContextBase"/> is the same instance as the <typeparamref name="TContext"/> of the scope.
+    /// With another lifetime, or without a registration, a separate instance is created per scope, because the scope would dispose a singleton context.
+    /// The order of this call and the context registration does not matter.
+    /// </remarks>
     /// <typeparam name="TContext"></typeparam>
     /// <param name="services"></param>
     /// <returns></returns>
     public static IServiceCollection AddInjectedDbContext<TContext>(this IServiceCollection services) where TContext : DbContext, IMilvaDbContextBase
-        => services.AddScoped<IMilvaDbContextBase, TContext>()
+        => services.AddScoped<IMilvaDbContextBase>(sp => IsRegisteredAsScoped<TContext>(services) ? sp.GetRequiredService<TContext>() : ActivatorUtilities.CreateInstance<TContext>(sp))
                    .AddScoped<IContextRepository, ContextRepository<TContext>>();
+
+    private static bool IsRegisteredAsScoped<TService>(IServiceCollection services)
+        => services.LastOrDefault(s => !s.IsKeyedService && s.ServiceType == typeof(TService))?.Lifetime == ServiceLifetime.Scoped;
 }

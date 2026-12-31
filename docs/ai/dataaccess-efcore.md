@@ -36,7 +36,7 @@ services.ConfigureMilvaDataAccess(config =>
     config.Auditing.AuditCreator = true;
 });
 services.AddDbContext<AppDbContext>(o => o.UseNpgsql(connectionString));
-services.AddInjectedDbContext<AppDbContext>();   // IContextRepository (transactions)
+services.AddInjectedDbContext<AppDbContext>();   // IContextRepository (transactions), IMilvaDbContextBase
 services.AddScoped(typeof(AppRepository<>));
 ```
 
@@ -83,4 +83,5 @@ public static Task<int> Rename(AppRepository<Product> products, int id, string n
 - `AuditCreator`, `AuditModifier`, `AuditDeleter` are off by default and need `GetCurrentUserNameMethod`.
 - Times are UTC by default (`UseUtcForDateTime`).
 - `ListRequest` filtering needs `[Filterable(true)]`, see [components-rest.md](components-rest.md).
+- `IMilvaDbContextBase` is the `AppDbContext` of the scope when that is registered as scoped (also with a pool or a factory). With a singleton or transient context it is a separate instance per scope.
 - Every repository write saves immediately unless the save choice is `Manual`.
