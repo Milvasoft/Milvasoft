@@ -28,7 +28,14 @@ public class LocalFileProvider(StorageProviderOptions options) : StorageProvider
     private readonly string _basePath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.LocalFile.BasePath));
     private readonly string _routePrefix = options.LocalFile.RoutePrefix ?? options.LocalFile.BasePath;
 
-    /// <inheritdoc/>
+    /// <summary>
+    /// Writes <paramref name="file"/> under the base path. The file is validated with <see cref="StorageProviderOptions.MaxFileSize"/> and
+    /// <see cref="StorageProviderOptions.AllowedFileExtensions"/> when they are configured.
+    /// </summary>
+    /// <param name="file">The file to upload.</param>
+    /// <param name="filePath">Target path relative to the base path, or a rooted path inside it.</param>
+    /// <param name="cancellationToken"></param>
+    /// <returns>A value indicating the success or failure of the upload procedure.</returns>
     public override async Task<FileOperationResult> UploadAsync(IFormFile file, string filePath, CancellationToken cancellationToken = default)
     {
         if (file.Length <= 0)
@@ -36,6 +43,9 @@ public class LocalFileProvider(StorageProviderOptions options) : StorageProvider
 
         if (!TryGetFullPath(filePath, out var fullFilePath))
             return FileOperationResult.Failure(InvalidFilePath);
+
+        if (!TryValidateFile(file, filePath, out var errorMessage))
+            return FileOperationResult.Failure(errorMessage);
 
         try
         {

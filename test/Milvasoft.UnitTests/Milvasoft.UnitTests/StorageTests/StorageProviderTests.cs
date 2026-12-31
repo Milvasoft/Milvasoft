@@ -201,6 +201,53 @@ public class StorageProviderTests : IDisposable
 
     #endregion
 
+    #region LocalFileProvider UploadAsync validation
+
+    [Fact]
+    public async Task LocalFileProvider_UploadAsync_LargerThanMaxFileSize_ShouldFailWithoutWriting()
+    {
+        var provider = CreateLocalProvider(o => o.MaxFileSize = 4);
+
+        var tooBig = await provider.UploadAsync(CreateFormFile("01234"), "uploads/a.txt", Ct);
+        var fits = await provider.UploadAsync(CreateFormFile("0123"), "uploads/b.txt", Ct);
+
+        tooBig.IsSuccess.Should().BeFalse();
+        tooBig.Message.Should().Be(UploadValidationStream.FileSizeTooBig);
+        fits.IsSuccess.Should().BeTrue();
+        File.Exists(Path.Combine(_basePath, "uploads", "a.txt")).Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData("a.html")]
+    [InlineData("a")]
+    public async Task LocalFileProvider_UploadAsync_WithExtensionNotInAllowedFileExtensions_ShouldFailWithoutWriting(string fileName)
+    {
+        var provider = CreateLocalProvider(o => o.AllowedFileExtensions = [".png", "txt"]);
+
+        var result = await provider.UploadAsync(CreateFormFile("content", fileName), "uploads/a.png", Ct);
+
+        result.IsSuccess.Should().BeFalse();
+        result.Message.Should().Be(LocalizerKeys.UnsupportedMediaType);
+        File.Exists(Path.Combine(_basePath, "uploads", "a.png")).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task LocalFileProvider_UploadAsync_WithRegisteredSignature_ShouldCheckContent()
+    {
+        StorageHelper.RegisterFileSignature(".mtstlocal", Encoding.UTF8.GetBytes("SIGN"));
+        var provider = CreateLocalProvider(o => o.AllowedFileExtensions = [".mtstlocal"]);
+
+        var wrong = await provider.UploadAsync(CreateFormFile("other content", "a.mtstlocal"), "wrong.mtstlocal", Ct);
+        var right = await provider.UploadAsync(CreateFormFile("SIGNed content", "a.mtstlocal"), "right.mtstlocal", Ct);
+
+        wrong.Message.Should().Be(LocalizerKeys.UnsupportedMediaType);
+        right.IsSuccess.Should().BeTrue();
+        File.Exists(Path.Combine(_basePath, "wrong.mtstlocal")).Should().BeFalse();
+        (await File.ReadAllTextAsync(Path.Combine(_basePath, "right.mtstlocal"), Ct)).Should().Be("SIGNed content");
+    }
+
+    #endregion
+
     #region StorageHelper / validation
 
     [Fact]

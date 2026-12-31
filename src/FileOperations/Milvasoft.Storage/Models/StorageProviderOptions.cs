@@ -38,13 +38,12 @@ public class StorageProviderOptions : IMilvaOptions
     /// <summary>
     /// Extensions (e.g. ".jpg") accepted by <c>NoBufferUploadAsync</c>. If empty, the extensions registered with
     /// <see cref="StorageHelper.RegisterFileSignature(string, byte[])"/> are accepted. If both are empty, every upload is rejected.
-    /// <c>UploadAsync</c> of the cloud providers (AWS S3, Azure Blob) applies the same rule only when this list is not empty.
+    /// <c>UploadAsync</c> of the providers (local disk, AWS S3, Azure Blob) applies the same rule only when this list is not empty.
     /// </summary>
     public List<string> AllowedFileExtensions { get; set; }
 
     /// <summary>
-    /// Maximum size in bytes of a file uploaded with <c>NoBufferUploadAsync</c>, or with <c>UploadAsync</c> of the cloud providers
-    /// (AWS S3, Azure Blob). Null means no limit.
+    /// Maximum size in bytes of a file uploaded with <c>NoBufferUploadAsync</c> or <c>UploadAsync</c>. Null means no limit.
     /// </summary>
     public long? MaxFileSize { get; set; }
 
