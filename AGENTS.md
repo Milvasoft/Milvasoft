@@ -45,7 +45,7 @@ Before writing a helper in an application, check this table and the matching pag
 dotnet restore Milvasoft.sln
 dotnet build Milvasoft.sln
 dotnet test --project test/Milvasoft.UnitTests/Milvasoft.UnitTests/Milvasoft.UnitTests.csproj
-# The next two need Docker (PostgreSQL containers).
+# The next two need Docker (PostgreSQL and Redis containers).
 dotnet test --project test/Milvasoft.IntegrationTests/Milvasoft.IntegrationTests/Milvasoft.IntegrationTests.csproj
 dotnet test --project test/Milvasoft.BulkExtensions.Tests/Milvasoft.BulkExtensions.Tests/Milvasoft.BulkExtensions.Tests.csproj
 ```

@@ -29,6 +29,7 @@
 		<PackageReference Include="SSH.NET" Version="2026.0.1" />
 		<PackageReference Include="System.Drawing.Common" Version="11.0.1" />
 		<PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
+		<PackageReference Include="Testcontainers.Redis" Version="4.17.0" />
 		<PackageReference Include="WireMock.Net" Version="2.37.0" />
 		<PackageReference Include="coverlet.collector" Version="10.1.1">
 		  <PrivateAssets>all</PrivateAssets>
@@ -44,6 +45,7 @@
 
 	<ItemGroup>
 	  <ProjectReference Include="..\Milvasoft.IntegrationTests.Client\Milvasoft.IntegrationTests.Client.csproj" />
+	  <ProjectReference Include="..\..\..\src\Middlewares\Milvasoft.Middlewares.Redis\Milvasoft.Middlewares.Redis.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
