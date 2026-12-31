@@ -1,6 +1,8 @@
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Milvasoft.Core.Utils;
 using Milvasoft.Identity.Abstract;
 using Milvasoft.Identity.Concrete;
 using Milvasoft.Identity.Concrete.Entity;
@@ -25,6 +27,7 @@ public class MilvaIdentityBuilder<TUser, TKey> where TUser : MilvaUser<TKey> whe
 
     /// <summary>
     /// Creates new instance of <see cref="MilvaIdentityBuilder{TUser, TKey}"/>.
+    /// Registers the password hasher, data protection and, when it is not registered yet, <see cref="MilvaLazy{T}"/> for <see cref="Lazy{T}"/>.
     /// </summary>
     /// <param name="services"></param>
     /// <param name="configurationManager"></param>
@@ -33,6 +36,8 @@ public class MilvaIdentityBuilder<TUser, TKey> where TUser : MilvaUser<TKey> whe
         // Hasher options come from the registered MilvaIdentityOptions (Password.Hasher), not from IOptions<MilvaPasswordHasherOptions>.
         services.AddScoped<IMilvaPasswordHasher>(sp => new MilvaPasswordHasher(sp.GetService<MilvaIdentityOptions>()?.Password?.Hasher));
         services.AddDataProtection();
+        // MilvaUserManager takes its dependencies as Lazy<T>. An existing AddMilvaLazy registration is kept.
+        services.TryAddTransient(typeof(Lazy<>), typeof(MilvaLazy<>));
         _services = services;
         _configurationManager = configurationManager;
     }

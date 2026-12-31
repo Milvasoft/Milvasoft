@@ -8,13 +8,11 @@ User management primitives without ASP.NET Core Identity stores: password hashin
 ## Registration
 
 ```csharp
-using Milvasoft.Core;
 using Milvasoft.Identity.Builder;
 using Milvasoft.Core.Abstractions;
 using Milvasoft.Identity.Abstract;
 using Milvasoft.Identity.Concrete.Entity;
 
-services.AddMilvaLazy();                                  // required by MilvaUserManager
 services.AddSingleton<IMilvaLogger, MyMilvaLogger>();     // required by MilvaTokenManager
 
 var identity = services.AddMilvaIdentity<User, int>(configuration)
@@ -36,6 +34,7 @@ authentication.AddJwtBearer(o => o.TokenValidationParameters = identity.Identity
 
 `WithOptions()` without arguments binds `Milvasoft:Identity` (the section, including `Token:TokenValidationParameters`, must exist).
 `WithUserManager<T>()`, `WithTokenManager<T>()` plug in your own.
+`AddMilvaIdentity` also registers `Lazy<T>` injection, which `MilvaUserManager` needs. Calling `services.AddMilvaLazy()` too is harmless.
 `AddJwtBearer` comes from `Microsoft.AspNetCore.Authentication.JwtBearer`, which this package does not reference.
 Namespaces: `.Builder`, `.Abstract`, `.Concrete`, `.Concrete.Entity`, `.Concrete.Options`, `.TokenProvider`, `.TokenProvider.AuthToken`.
 
