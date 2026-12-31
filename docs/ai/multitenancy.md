@@ -71,7 +71,8 @@ public class AppTenantStore(IConfiguration configuration) : ITenantStore<AppTena
 ## Pitfalls
 
 - In your `OnModelCreating`, configure entities **before** `base.OnModelCreating`. A tenant entity known only after it has no `TenantId` mapping and model creation fails. Call `UseSoftDeleteQueryFilter()` after `base`.
-- `MilvaTenant.TenancyName` has a protected setter, so a JSON round trip (as in `CachedTenantStore`) does not restore it. Read `tenant.Id.TenancyName` instead.
+- `MilvaTenant.TenancyName` follows `Id`: setting an id of another tenancy changes it, and a JSON round trip restores it. `CachedTenantStore` uses Newtonsoft.Json, which restores the name lower cased, as in `TenantId`.
+- A tenant that derives directly from `MilvaBaseTenant<TKey>` gets `TenancyName` back with System.Text.Json only. For Newtonsoft.Json (`CachedTenantStore`), override the property and add `[JsonProperty]`.
 - A later `HasQueryFilter` on a tenant entity replaces the tenant filter.
 - `ExecuteUpdate`, `ExecuteDelete` and direct bulk calls skip `SaveChanges` checks. Do not set `TenantId` in them.
 - Resolve the context through the factory. A context from plain `AddDbContext` has no tenant and no data access configuration.

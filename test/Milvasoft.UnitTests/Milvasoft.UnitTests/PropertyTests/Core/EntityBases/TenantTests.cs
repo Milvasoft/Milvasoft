@@ -1,6 +1,7 @@
 ﻿using FluentAssertions;
 using Milvasoft.Core.EntityBases.MultiTenancy;
 using Milvasoft.UnitTests.PropertyTests.Core.EntityBases.Fixtures;
+using System.Text.Json;
 
 namespace Milvasoft.UnitTests.PropertyTests.Core.EntityBases;
 
@@ -76,5 +77,78 @@ public class TenantTests
         sut.BranchNo.Should().Be(1);
         sut.TenancyName.Should().NotBeNull();
         sut.IsActive.Should().BeTrue();
+    }
+
+    [Fact]
+    public void MilvaTenant_SystemTextJsonRoundTrip_ShouldRestoreTenancyName()
+    {
+        // Arrange
+        var tenant = new MilvaTenantFixture("Milvasoft", 2) { Name = "Milvasoft Ltd" };
+
+        // Act
+        var result = JsonSerializer.Deserialize<MilvaTenantFixture>(JsonSerializer.Serialize(tenant));
+
+        // Assert
+        result.Id.Should().Be(tenant.Id);
+        result.TenancyName.Should().Be("Milvasoft");
+        result.Name.Should().Be("Milvasoft Ltd");
+    }
+
+    [Fact]
+    public void MilvaTenant_SourceGeneratedJsonRoundTrip_ShouldRestoreTenancyName()
+    {
+        // Arrange
+        var tenant = new MilvaTenantFixture("milvasoft", 2);
+
+        // Act
+        var json = JsonSerializer.Serialize(tenant, TenantJsonContextFixture.Default.MilvaTenantFixture);
+        var result = JsonSerializer.Deserialize(json, TenantJsonContextFixture.Default.MilvaTenantFixture);
+
+        // Assert
+        result.Id.Should().Be(tenant.Id);
+        result.TenancyName.Should().Be("milvasoft");
+    }
+
+    [Fact]
+    public void MilvaTenant_NewtonsoftJsonRoundTrip_ShouldRestoreTenancyName()
+    {
+        // Arrange. The Redis accessor, and so the cached tenant store, uses Newtonsoft.Json.
+        var tenant = new MilvaTenantFixture("milvasoft", 2);
+
+        // Act
+        var result = Newtonsoft.Json.JsonConvert.DeserializeObject<MilvaTenantFixture>(Newtonsoft.Json.JsonConvert.SerializeObject(tenant));
+
+        // Assert
+        result.Id.Should().Be(tenant.Id);
+        result.TenancyName.Should().Be("milvasoft");
+    }
+
+    [Fact]
+    public void MilvaTenant_IdSetterWithSameTenancyName_ShouldKeepTenancyNameCasing()
+    {
+        // Arrange
+        var tenant = new MilvaTenantFixture("Milvasoft", 1)
+        {
+            // Act
+            Id = new TenantId("Milvasoft", 2)
+        };
+
+        // Assert
+        tenant.BranchNo.Should().Be(2);
+        tenant.TenancyName.Should().Be("Milvasoft");
+    }
+
+    [Fact]
+    public void MilvaBaseTenant_SystemTextJsonRoundTrip_ShouldRestoreTenancyName()
+    {
+        // Arrange
+        var tenant = new BaseTenantFixture("Milvasoft") { Id = 5 };
+
+        // Act
+        var result = JsonSerializer.Deserialize<BaseTenantFixture>(JsonSerializer.Serialize(tenant));
+
+        // Assert
+        result.Id.Should().Be(5);
+        result.TenancyName.Should().Be("Milvasoft");
     }
 }

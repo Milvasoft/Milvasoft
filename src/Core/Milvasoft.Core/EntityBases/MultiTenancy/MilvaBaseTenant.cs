@@ -1,4 +1,6 @@
-﻿namespace Milvasoft.Core.EntityBases.MultiTenancy;
+﻿using System.Text.Json.Serialization;
+
+namespace Milvasoft.Core.EntityBases.MultiTenancy;
 
 /// <summary>
 /// Tenant base.
@@ -7,8 +9,9 @@
 public abstract class MilvaBaseTenant<TKey> : FullAuditableEntity<TKey>, IMilvaBaseTenant<TKey> where TKey : struct, IEquatable<TKey>
 {
     /// <summary>
-    /// Tenancy name of tenant.
+    /// Tenancy name of tenant. The setter is protected, <see cref="JsonIncludeAttribute"/> lets System.Text.Json restore the value.
     /// </summary>
+    [JsonInclude]
     public virtual string TenancyName { get; protected set; }
 
     /// <summary>
